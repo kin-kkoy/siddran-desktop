@@ -28,9 +28,11 @@
 }
 
 .header {
-    display: flex;
+    /* Three columns: left buttons, the title truly centred, the actions on the
+       right — showing or hiding the sidebar's button never moves the others. */
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
     height: var(--header-height);
     box-sizing: border-box;
     padding: 0 22px;
@@ -96,7 +98,8 @@
 
 .footerDot { color: var(--text-faint); }
 
-.headerActions { display: flex; gap: 8px; align-items: center; }
+.headerLeft { display: flex; gap: 6px; align-items: center; justify-self: start; }
+.headerActions { display: flex; gap: 8px; align-items: center; justify-self: end; }
 
 .headerBtn {
     background: var(--bg-elevated);
@@ -140,4 +143,12 @@
     font-size: 13px;
     letter-spacing: 0.2em;
     text-transform: uppercase;
+}
+
+/* Picking a warp target (components/Sandbox/warp/): a hint across the top of the board. */
+.warpHint {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30;
+    padding: 6px 14px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+    background: var(--bg-elevated); color: var(--text-secondary); border: 1px solid var(--accent-warning);
+    font-family: var(--font-body); font-size: 12px; box-shadow: 0 4px 14px var(--shadow-color);
 }

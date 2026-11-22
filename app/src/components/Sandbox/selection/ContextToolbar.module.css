@@ -58,6 +58,9 @@
     background-color: var(--bg-hover);
     color: var(--text-primary);
 }
+/* Present but unavailable: dimmed, no hover. */
+.btn:disabled { opacity: 0.3; cursor: default; }
+.btn:disabled:hover { background-color: transparent; color: var(--text-secondary); }
 .btnActive {
     composes: btn;
     background-color: var(--bg-elevated);
@@ -308,3 +311,20 @@
     border: 1px solid rgba(255, 255, 255, 0.25);
 }
 
+
+/* Warp menu (warp/WarpMenu.jsx) */
+.warpRow, .warpRowActive {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 6px 8px; border: none; border-radius: 6px; background: transparent;
+    color: var(--text-secondary); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.warpRow:hover { background: var(--bg-hover); color: var(--text-primary); }
+.warpRowActive { background: var(--bg-hover); color: var(--accent-warning); }
+.warpKind { flex: 0 0 48px; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.warpName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.warpFilter {
+    width: 100%; box-sizing: border-box; margin: 4px 0 6px; padding: 6px 8px;
+    background: var(--bg-primary); border: 1px solid var(--border-default); border-radius: 6px;
+    color: var(--text-primary); font: inherit; font-size: 12px; outline: none;
+}
+.warpFilter:focus { border-color: var(--accent-warning); }

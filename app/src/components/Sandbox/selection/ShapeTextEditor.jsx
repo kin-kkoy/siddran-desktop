@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { cssTextStyle, fitFontSize, contrastText, STICKY_DEFAULT } from '../text/textStyle'
+import { cssTextStyle, fitFontSize, contrastText, STICKY_DEFAULT, defaultAlign, defaultVAlign, fontCss } from '../text/textStyle'
+import { stickyLayout } from '../text/stickyLayout'
 
 /**
  * Positioned DOM text editor that overlays a shape when the user double-clicks
@@ -14,9 +15,11 @@ import { cssTextStyle, fitFontSize, contrastText, STICKY_DEFAULT } from '../text
  * Positioned via screenFromWorld on the shape's bounding box, sized to match the
  * shape's screen dimensions. Rendered as a child of the canvas container.
  */
-function ShapeTextEditor({ item, canvas, onCommit, onClose, onTab }) {
+function ShapeTextEditor({ item, canvas, onCommit, onClose, onTab, field = 'text', onTitleDone }) {
     const p = item.payload || {}
-    const [draft, setDraft] = useState(p.text || '')
+    // field 'title': a sticky's title, one line in its top strip (text/stickyLayout.js).
+    const isTitle = field === 'title'
+    const [draft, setDraft] = useState((isTitle ? p.title : p.text) || '')
     const taRef = useRef(null)
 
     // Screen-space box for the shape
@@ -26,10 +29,17 @@ function ShapeTextEditor({ item, canvas, onCommit, onClose, onTab }) {
     const sh = (item.h || 60) * zoom
     // Same size and padding the committed Konva label uses (GraphicsLayer).
     const isSticky = p.kind === 'sticky'
-    const padW = isSticky ? Math.max(12, Math.min(item.w, item.h) * 0.12) : 8
-    const worldSize = p.fontSize || (isSticky ? fitFontSize(draft, item.w - padW * 2, item.h - padW * 2, p, 28, 10) : 16)
+    const SL = isSticky ? stickyLayout(item.w, item.h, p.title) : null
+    const padW = isSticky ? SL.pad : 8
+    // A titled sticky's body starts half a padding under the strip (as GraphicsLayer draws it).
+    const bodyY = isSticky && SL.hasTitle ? SL.body.y - padW / 2 : 0
+    const bodyH = (item.h || 60) - bodyY
+    const worldSize = p.fontSize || (isSticky ? fitFontSize(draft, item.w - padW * 2, bodyH - padW * 2, p, 28, 10) : 16)
     const color = p.textColor || (isSticky ? contrastText(p.fill || STICKY_DEFAULT) : '#ffffff')
-    const vAlign = p.verticalAlign === 'top' ? 'flex-start' : p.verticalAlign === 'bottom' ? 'flex-end' : 'center'
+    const va = p.verticalAlign || defaultVAlign(p)
+    const vAlign = va === 'top' ? 'flex-start' : va === 'bottom' ? 'flex-end' : 'center'
+    // The title editor covers the strip at its titled height (an untitled strip is thin).
+    const TL = isSticky ? stickyLayout(item.w, item.h, 'x') : null
 
     // Auto-focus and select on mount
     useEffect(() => {
@@ -60,6 +70,11 @@ function ShapeTextEditor({ item, canvas, onCommit, onClose, onTab }) {
         if (committedRef.current) return
         committedRef.current = true
         const text = draft.trim()
+        if (isTitle) {
+            const t = draft.replace(/\s+/g, ' ').trim()
+            if (t !== (p.title || '')) onCommit(item.id, { title: t || undefined })   // empty: no title
+            return
+        }
         if (text !== (p.text || '').trim()) onCommit(item.id, { text })
     }
     useEffect(() => () => { applyRef.current() }, [])
@@ -67,6 +82,40 @@ function ShapeTextEditor({ item, canvas, onCommit, onClose, onTab }) {
     const commit = () => {
         applyRef.current()
         onClose()
+    }
+
+    if (isTitle && isSticky) {
+        return (
+            <div data-sb-noedit="true" data-sb-handle="true"
+                onPointerDown={(e) => e.stopPropagation()}
+                style={{
+                    position: 'absolute', left: topLeft.x, top: topLeft.y, width: sw, height: TL.strip * zoom,
+                    transform: item.rotation ? `rotate(${item.rotation}deg)` : undefined, transformOrigin: '0 0',
+                    display: 'flex', alignItems: 'center', boxSizing: 'border-box', padding: `0 ${padW * zoom}px`,
+                    zIndex: 12, pointerEvents: 'auto', cursor: 'text',
+                }}>
+                <input
+                    ref={taRef}
+                    data-sb-noedit="true"
+                    aria-label="Sticky title"
+                    placeholder="Title"
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={commit}
+                    onKeyDown={(e) => {
+                        e.stopPropagation()
+                        if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); commit() }
+                        // Tab: on to the body.
+                        if (e.key === 'Tab') { e.preventDefault(); applyRef.current(); onTitleDone?.() }
+                    }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    style={{
+                        width: '100%', border: 'none', outline: 'none', background: 'transparent', padding: 0,
+                        fontFamily: fontCss(p), fontWeight: 700, fontSize: TL.titleSize * zoom, color,
+                    }}
+                />
+            </div>
+        )
     }
 
     return (
@@ -94,8 +143,9 @@ function ShapeTextEditor({ item, canvas, onCommit, onClose, onTab }) {
                 transformOrigin: '0 0',
                 display: 'flex',
                 alignItems: vAlign,
-                paddingTop: p.verticalAlign === 'top' ? padW * zoom : 0,
-                paddingBottom: p.verticalAlign === 'bottom' ? padW * zoom : 0,
+                // A titled sticky: the body area starts under the strip.
+                paddingTop: (bodyY + (va === 'top' ? padW : 0)) * zoom,
+                paddingBottom: va === 'bottom' ? padW * zoom : 0,
                 boxSizing: 'border-box',
                 justifyContent: 'center',
                 overflow: 'hidden',
@@ -130,7 +180,7 @@ function ShapeTextEditor({ item, canvas, onCommit, onClose, onTab }) {
                     ...cssTextStyle(p, worldSize * zoom),
                     color,
                     lineHeight: p.lineHeight || 1.2,
-                    textAlign: p.textAlign || 'center',
+                    textAlign: p.textAlign || defaultAlign(p),
                     padding: `0 ${padW * zoom}px`,
                     overflow: 'hidden',
                     pointerEvents: 'auto',

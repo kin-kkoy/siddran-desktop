@@ -1,6 +1,6 @@
 import { Layer, Line, Rect, Text, Group, Circle } from 'react-konva'
 import { memo } from 'react'
-import { connectorPoints, labelBox, LABEL_FONT } from '../connectors/geometry'
+import { connectorPoints, labelBox, LABEL_FONT, LABEL_LINE, LABEL_FONT_FAMILY } from '../connectors/geometry'
 import { headGeometry, headInset, pathEnds, trimPath, taperedArrowPolygon } from '../connectors/heads'
 import { dashFor } from '../connectors/lineStyle'
 
@@ -54,10 +54,10 @@ const CommittedConnector = memo(function CommittedConnector({ pts, stroke, strok
                 <Line points={taper} closed fill={stroke} stroke={stroke} strokeWidth={1.5} lineJoin="round" listening={false} perfectDrawEnabled={false} />
                 {box && (
                     <Group listening={false}>
-                        <Rect x={box.x} y={box.y} width={box.w} height={box.h} cornerRadius={box.h / 2}
+                        <Rect x={box.x} y={box.y} width={box.w} height={box.h} cornerRadius={Math.min(box.h / 2, 11)}
                             fill={bg} stroke={stroke} strokeWidth={1} opacity={0.95} perfectDrawEnabled={false} />
-                        <Text x={box.x} y={box.y} width={box.w} height={box.h} text={label}
-                            align="center" verticalAlign="middle" fontSize={LABEL_FONT} fill={stroke} perfectDrawEnabled={false} />
+                        <Text x={box.x} y={box.y} width={box.w} height={box.h} text={box.lines.join('\n')} wrap="none" lineHeight={LABEL_LINE}
+                            align="center" verticalAlign="middle" fontSize={LABEL_FONT} fontFamily={LABEL_FONT_FAMILY} fill={stroke} perfectDrawEnabled={false} />
                     </Group>
                 )}
             </>
@@ -91,10 +91,10 @@ const CommittedConnector = memo(function CommittedConnector({ pts, stroke, strok
             <Head g={gEnd} stroke={stroke} strokeWidth={strokeWidth} bg={bg} />
             {box && (
                 <Group listening={false}>
-                    <Rect x={box.x} y={box.y} width={box.w} height={box.h} cornerRadius={box.h / 2}
+                    <Rect x={box.x} y={box.y} width={box.w} height={box.h} cornerRadius={Math.min(box.h / 2, 11)}
                         fill={bg} stroke={stroke} strokeWidth={1} opacity={0.95} perfectDrawEnabled={false} />
-                    <Text x={box.x} y={box.y} width={box.w} height={box.h} text={label}
-                        align="center" verticalAlign="middle" fontSize={LABEL_FONT} fill={stroke} perfectDrawEnabled={false} />
+                    <Text x={box.x} y={box.y} width={box.w} height={box.h} text={box.lines.join('\n')} wrap="none" lineHeight={LABEL_LINE}
+                        align="center" verticalAlign="middle" fontSize={LABEL_FONT} fontFamily={LABEL_FONT_FAMILY} fill={stroke} perfectDrawEnabled={false} />
                 </Group>
             )}
         </>

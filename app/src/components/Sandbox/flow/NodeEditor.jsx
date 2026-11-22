@@ -415,7 +415,7 @@ function NodeEditor({ graph, onChange, selected, onSelect, byId, colors, focusRe
             if (ev.target === svgRef.current || ev.button === 1) { ev.preventDefault(); startPan(ev) }
           }}
         >
-          {edges.map(({ e, i, L, pts, body, taper, heads, dash, label }) => {
+          {edges.map(({ i, L, pts, body, taper, heads, dash, label }) => {
             const on = selected?.type === 'edge' && selected.i === i
             const col = L.stroke
             return (
@@ -434,9 +434,12 @@ function NodeEditor({ graph, onChange, selected, onSelect, byId, colors, focusRe
                     : <polyline key={k} points={pairs(h.pts)} fill="none" stroke={col} strokeWidth={L.strokeWidth} strokeLinejoin="round" strokeLinecap="round" />))}
                 {label && (
                   <g>
-                    <rect x={label.x} y={label.y} width={label.w} height={label.h} rx={label.h / 2} fill="var(--bg-surface)" stroke={col} strokeWidth={1} />
-                    <text x={label.x + label.w / 2} y={label.y + label.h / 2} textAnchor="middle" dominantBaseline="central" fontSize={LABEL_FONT}
-                      fill={colors.text} style={{ fontFamily: fontCss() }}>{e.label}</text>
+                    <rect x={label.x} y={label.y} width={label.w} height={label.h} rx={Math.min(label.h / 2, 11)} fill="var(--bg-surface)" stroke={col} strokeWidth={1} />
+                    {label.lines.map((line, k) => (
+                      <text key={k} x={label.x + label.w / 2} y={label.y + label.h / 2 + (k - (label.lines.length - 1) / 2) * label.lineH}
+                        textAnchor="middle" dominantBaseline="central" fontSize={LABEL_FONT}
+                        fill={colors.text} style={{ fontFamily: fontCss() }}>{line}</text>
+                    ))}
                   </g>
                 )}
               </g>

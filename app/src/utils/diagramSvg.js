@@ -324,12 +324,16 @@ function connectorElement(item, byId) {
   const box = labelBox(pts, p.label)
   if (!box) return line
   // Same pill as the canvas: page-coloured, so the line reads as passing behind the word.
-  const pill = el('rect', { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: box.h / 2, stroke: p.stroke, 'stroke-width': 1 })
+  const pill = el('rect', { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: Math.min(box.h / 2, 11), stroke: p.stroke, 'stroke-width': 1 })
   pill.style.fill = 'var(--bg-primary, #09090f)'
   g.appendChild(pill)
-  const t = el('text', { x: fmt(box.x + box.w / 2), y: fmt(box.y + box.h / 2), fill: p.stroke, 'font-size': LABEL_FONT, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': 'var(--font-body, sans-serif)' })
-  t.textContent = p.label          // never innerHTML — this is note prose
-  g.appendChild(t)
+  // Wrapped like the canvas (labelBox): one line per row, centred.
+  const top = box.y + box.h / 2 - ((box.lines.length - 1) * box.lineH) / 2
+  box.lines.forEach((line, k) => {
+    const t = el('text', { x: fmt(box.x + box.w / 2), y: fmt(top + k * box.lineH), fill: p.stroke, 'font-size': LABEL_FONT, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': 'var(--font-body, sans-serif)' })
+    t.textContent = line            // never innerHTML — this is note prose
+    g.appendChild(t)
+  })
   return g
 }
 

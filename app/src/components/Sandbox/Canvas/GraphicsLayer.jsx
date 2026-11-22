@@ -7,6 +7,7 @@ import { renderShape, isLineKind } from '../shapes/registry'
 import { dashFor } from '../connectors/lineStyle'
 import { taperedArrowPolygon } from '../connectors/heads'
 import { konvaTextProps, fitFontSize, contrastText, STICKY_DEFAULT } from '../text/textStyle'
+import { stickyLayout } from '../text/stickyLayout'
 
 /**
  * ONE Konva layer for ALL committed graphics (strokes + shapes + images),
@@ -89,12 +90,19 @@ const CommittedShape = memo(function CommittedShape({ item, hideText = false }) 
     // Text label — shared by all filled (non-line) shapes. Hidden while this
     // shape is being edited so the live DOM editor doesn't double up with the
     // committed Konva text (which looked like a shadow/glitch).
+    // A sticky: title in the top strip, body top-left under it (text/stickyLayout.js).
+    // `hideText`: 'text' or 'title' — the part being edited (the DOM editor shows it).
     const isSticky = kind === 'sticky'
-    const pad = isSticky ? Math.max(12, Math.min(aw, ah) * 0.12) : 8
-    const fontSize = p.fontSize || (isSticky ? fitFontSize(p.text, aw - pad * 2, ah - pad * 2, p, 28, 10) : 16)
-    const textNode = (p.text && !hideText && !isLineKind(kind)) ? (
+    const SL = isSticky ? stickyLayout(aw, ah, p.title) : null
+    const pad = isSticky ? SL.pad : 8
+    // Titled: the body starts half a padding under the strip, not a whole one.
+    const bodyY = isSticky && SL.hasTitle ? SL.body.y - pad / 2 : 0
+    const bodyH = isSticky ? ah - bodyY : ah
+    const fontSize = p.fontSize || (isSticky ? fitFontSize(p.text, aw - pad * 2, bodyH - pad * 2, p, 28, 10) : 16)
+    const hideBody = hideText === true || hideText === 'text'
+    const textNode = (p.text && !hideBody && !isLineKind(kind)) ? (
         <Text
-            x={0} y={0} width={aw} height={ah}
+            x={0} y={bodyY} width={aw} height={bodyH}
             text={p.text}
             {...konvaTextProps(p)}
             fontSize={fontSize}
@@ -127,8 +135,17 @@ const CommittedShape = memo(function CommittedShape({ item, hideText = false }) 
                     shadowColor="#000" shadowOpacity={0.32} shadowBlur={12} shadowOffsetX={1} shadowOffsetY={5}
                     listening={false} perfectDrawEnabled={false}
                 />
-                {/* adhesive strip */}
-                <Rect x={0} y={0} width={aw} height={Math.max(6, ah * 0.1)} fill="#000" opacity={0.05} listening={false} perfectDrawEnabled={false} />
+                {/* the strip along the top: its header when it has a title */}
+                <Rect x={0} y={0} width={aw} height={SL.strip} fill="#000" opacity={SL.hasTitle ? 0.08 : 0.05} listening={false} perfectDrawEnabled={false} />
+                {SL.hasTitle && (
+                    <Line points={[0, SL.strip, aw, SL.strip]} stroke="#000" strokeWidth={1} opacity={0.12} listening={false} perfectDrawEnabled={false} />
+                )}
+                {SL.hasTitle && hideText !== 'title' && (
+                    <Text x={pad} y={0} width={Math.max(1, aw - pad * 2)} height={SL.strip}
+                        text={p.title} fontFamily={konvaTextProps(p).fontFamily} fontStyle="bold" fontSize={SL.titleSize}
+                        fill={p.textColor || contrastText(base)} verticalAlign="middle" wrap="none" ellipsis
+                        listening={false} perfectDrawEnabled={false} />
+                )}
                 {/* the folded-over corner */}
                 <Line points={[aw - fold, ah, aw, ah - fold, aw - fold, ah - fold]} closed
                     fill={shade(base, -0.18)} shadowColor="#000" shadowOpacity={0.25} shadowBlur={3} shadowOffsetX={-1} shadowOffsetY={-1}
@@ -260,7 +277,7 @@ const clipped = (node, item, clips) => {
     return <Group key={item.id} clipX={r.x} clipY={r.y} clipWidth={r.w} clipHeight={r.h} listening={false}>{node}</Group>
 }
 
-const GraphicsLayer = memo(function GraphicsLayer({ graphicItems, editingShapeId = null, clips }) {
+const GraphicsLayer = memo(function GraphicsLayer({ graphicItems, editingShapeId = null, editingTitle = false, clips }) {
     return (
         // listening=false: every child already opts out, and selection uses the
         // manual world-space hit-test — so Konva skips building/redrawing the hit
@@ -268,7 +285,7 @@ const GraphicsLayer = memo(function GraphicsLayer({ graphicItems, editingShapeId
         <Layer listening={false}>
             {graphicItems.map(item => {
                 if (item.type === 'image') return clipped(<CommittedImage key={item.id} item={item} />, item, clips)
-                if (item.type === 'shape') return clipped(<CommittedShape key={item.id} item={item} hideText={item.id === editingShapeId} />, item, clips)
+                if (item.type === 'shape') return clipped(<CommittedShape key={item.id} item={item} hideText={item.id === editingShapeId ? (editingTitle ? 'title' : 'text') : false} />, item, clips)
                 return clipped(<CommittedStroke key={item.id} item={item} />, item, clips)
             })}
         </Layer>

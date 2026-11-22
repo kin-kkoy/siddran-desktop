@@ -36,6 +36,8 @@ import { innerScale } from '../../components/Sandbox/formats/zoomBox'
 import { attachPatches, stampPatches, boardClips, cutLabel, widgetBorne } from '../../components/Sandbox/selection/attach'
 import { getSnapshot as boardItemsNow } from '../../hooks/sandboxItemsStore'
 import { STICKY_DEFAULT, stepFontSize } from '../../components/Sandbox/text/textStyle'
+import { onStickyStrip } from '../../components/Sandbox/text/stickyLayout'
+import { rotatePoint } from '../../components/Sandbox/selection/itemBounds'
 import { newSandboxItemId } from '../../hooks/useSandbox'
 import { isInkTool } from '../../components/Sandbox/ink/presets'
 import { paintPayload } from '../../components/Sandbox/ink/paint'
@@ -55,7 +57,8 @@ import { usePresentation, invokeShell } from '../../components/Sandbox/slides/us
 import { presentedFrames, reorderPatches, isHiddenSlide, deckOrder, slidePayload, nextSlideTitle, newSlideSize, newSlideRect,
     convertPayload, duplicateTitles, defaultSlideSize } from '../../components/Sandbox/slides/slides'
 import { useDisplays } from '../../components/Sandbox/slides/useDisplays'
-import { flyToRect } from '../../components/Sandbox/slides/fly'
+import { flyToRect, fly } from '../../components/Sandbox/slides/fly'
+import { warpView, warpBox, canWarp } from '../../components/Sandbox/warp/warp'
 
 const CARD_TYPES = new Set(['note', 'task', 'text', 'pdf'])
 
@@ -150,6 +153,9 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
     // menu is up).
     const [openMenu, setOpenMenu] = useState(null)   // 'shapes' | 'insert' | 'paint' | null
     const [editingShapeId, setEditingShapeId] = useState(null)
+    // A sticky's title (its top strip) is being edited rather than its body.
+    const [editingTitleId, setEditingTitleId] = useState(null)
+    const editingTitle = editingTitleId != null && editingTitleId === editingShapeId
     // The Diagram pop-up: null when closed, else { source } — null for a new
     // diagram, or the selected one (flow.diagramSource) to edit in place.
     const [diagram, setDiagram] = useState(null)
@@ -710,20 +716,81 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
     const onPaintColorChange = useCallback((c) => { canvas.setPaintColor(c); setOpenMenu(null) }, [canvas])
 
     // ---- shape text editing (Wave 3) ----
-    const onShapeDoubleClick = useCallback((id) => {
+    // A double-click on a sticky's top strip edits its title (text/stickyLayout.js).
+    const onShapeDoubleClick = useCallback((id, world) => {
         const it = items.find(i => i.id === id)
         if (it?.payload?.locked) return
         canvas.selectOnly(id)
         if (isFrame(it)) { setEditingFrameId(id); return }
+        let title = false
+        if (it?.payload?.kind === 'sticky' && world) {
+            const c = { x: it.x + it.w / 2, y: it.y + it.h / 2 }
+            const r = rotatePoint(world.x, world.y, c.x, c.y, -(it.rotation || 0))
+            title = onStickyStrip({ x: r.x - it.x, y: r.y - it.y }, it.w, it.h, it.payload.title)
+        }
+        setEditingTitleId(title ? id : null)
         setEditingShapeId(id)
     }, [canvas, items])
+    // ---- warps (components/Sandbox/warp/warp.js): Ctrl+click flies to payload.warpTo ----
+    const [warpPickFrom, setWarpPickFrom] = useState(null)   // picking a target on the board for this id
+    const setWarp = useCallback((id, target) => {
+        const it = items.find(i => i.id === id)
+        if (!it) return
+        const { warpTo: _w, ...rest } = it.payload || {}
+        beginTransaction()
+        act.updateItem(id, { payload: target ? { ...rest, warpTo: target } : rest })
+        endTransaction()
+        bump()
+    }, [items, act, beginTransaction, endTransaction, bump])
+    const warpFrom = useCallback((id) => {
+        const it = items.find(i => i.id === id)
+        const target = it?.payload?.warpTo && items.find(i => i.id === it.payload.warpTo)
+        if (!it?.payload?.warpTo) return false
+        if (!target) { toast.error('Its warp target was deleted — pick another from its bar.'); return true }
+        const stage = stageRef.current
+        const vw = stage?.width() || window.innerWidth, vh = stage?.height() || window.innerHeight
+        fly(canvas, warpView(warpBox(target), canvas.viewport, vw, vh))
+        return true
+    }, [items, canvas])
+    // Picking: the next press on something sets it as the target; on empty board, or Esc, cancels.
+    const pickWarp = useCallback((targetId) => {
+        const from = warpPickFrom
+        setWarpPickFrom(null)
+        if (!from || !targetId || targetId === from) return
+        const t = items.find(i => i.id === targetId)
+        if (!t || t.type === 'connector') return
+        setWarp(from, targetId)
+        toast.success('Warp set — Ctrl+click it to fly there')
+    }, [warpPickFrom, items, setWarp])
+    useEffect(() => {
+        if (!warpPickFrom) return
+        const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setWarpPickFrom(null) } }
+        window.addEventListener('keydown', onKey, true)
+        return () => window.removeEventListener('keydown', onKey, true)
+    }, [warpPickFrom])
+    // A Ctrl+press on something that warps: a click (no drag) flies; a drag still moves it, unsnapped.
+    const armWarpClick = useCallback((e, id) => {
+        const x0 = e.clientX, y0 = e.clientY
+        const up = (ev) => {
+            window.removeEventListener('pointerup', up, true)
+            if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) warpFrom(id)
+        }
+        window.addEventListener('pointerup', up, true)
+    }, [warpFrom])
+
+    const onEditStickyTitle = useCallback((id) => {
+        const it = items.find(i => i.id === id)
+        if (!it || it.payload?.locked || it.payload?.kind !== 'sticky') return
+        setEditingTitleId(id)
+        setEditingShapeId(id)
+    }, [items])
     const onEditText = useCallback((id) => {
         const it = items.find(i => i.id === id)
         if (!it || it.payload?.locked) return
         if (isFrame(it)) setEditingFrameId(id)
         else if (isFormat(it)) setRenamingFormatId(id)
         else if (it.type === 'text') setTextEditReq(r => ({ id, n: (r?.n || 0) + 1 }))
-        else if (it.type === 'shape') setEditingShapeId(id)
+        else if (it.type === 'shape') { setEditingTitleId(null); setEditingShapeId(id) }
     }, [items])
 
     const onUpdateShapePayload = useCallback((id, patch) => {
@@ -854,6 +921,14 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
     // Press on a widget's title bar or on a card: select it and drag it in the
     // same motion, through the board's own move (snapping, groups, riders).
     const onGrabItem = useCallback((e, id, locked) => {
+        // Picking a warp target: this card or widget is it.
+        if (warpPickFrom) { e.stopPropagation(); pickWarp(id); return }
+        const grabbed = items.find(i => i.id === id)
+        if ((e.ctrlKey || e.metaKey) && grabbed?.payload?.warpTo && canWarp(grabbed)) {
+            armWarpClick(e, id)
+            if (!locked) canvas.overlayApiRef?.current?.beginMove?.(e, [id])
+            return
+        }
         const wasSelected = canvas.selectedIds.has(id)
         if (!wasSelected || e.shiftKey) onSelect(id, e.shiftKey)
         if (e.shiftKey || locked) return
@@ -861,7 +936,7 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
         const ids = wasSelected ? [...canvas.selectedIds]
             : gid ? items.filter(i => i.payload?.groupId === gid).map(i => i.id) : [id]
         canvas.overlayApiRef?.current?.beginMove?.(e, ids)
-    }, [canvas, items, onSelect])
+    }, [canvas, items, onSelect, warpPickFrom, pickWarp, armWarpClick])
     // A drop: anything that moved may now sit on a widget (attach) or have left
     // one (detach) — frames and widgets, selection/attach.js. Called inside
     // the move's transaction, so it is the same undo step. Reads the store as
@@ -1097,8 +1172,11 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
     return (
         <div className={mode === 'half' ? styles.pageHalf : styles.page}>
             <header className={styles.header}>
-                <ExpandSidebarButton />
-                {mode !== 'half' && <NavArrows />}
+                {/* Show-sidebar (only while it's hidden) and back/forward sit together on the left. */}
+                <div className={styles.headerLeft}>
+                    <ExpandSidebarButton />
+                    {mode !== 'half' && <NavArrows />}
+                </div>
                 <div className={styles.titleGroup}>
                     <input
                         className={styles.title}
@@ -1128,6 +1206,11 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
             </header>
 
             <div ref={shellRef} className={presenting ? `${styles.canvasShell} ${styles.presenting}` : styles.canvasShell}>
+                {warpPickFrom && (
+                    <div className={styles.warpHint} role="status">
+                        Click what this warps to — a frame, shape, sticky or widget · <b>Esc</b> or empty board cancels
+                    </div>
+                )}
                 {!presenting && (
                 <SandboxToolbar
                     tool={canvas.tool}
@@ -1235,6 +1318,9 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
                             exporting={exporting}
                             slideActions={slideActions}
                             onEditText={onEditText}
+                            onEditStickyTitle={onEditStickyTitle}
+                            onSetWarp={setWarp}
+                            onPickWarp={(id) => { setWarpPickFrom(id); canvas.clearSelection() }}
                             onRevertInk={revertToInk}
                             onLineToConnector={lineToConnector}
                             beginTransaction={beginTransaction}
@@ -1246,7 +1332,11 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
                         />
                     }
                     onShapeDoubleClick={onShapeDoubleClick}
+                    warpPicking={!!warpPickFrom}
+                    onWarpPick={pickWarp}
+                    onWarpPress={armWarpClick}
                     editingShapeId={editingShapeId}
+                    editingTitle={editingTitle}
                     clips={board.clips}
                     frameCutLabels={frameCutLabels}
                     topGraphicItems={topGraphicItems}
@@ -1275,11 +1365,13 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
                             // Keyed per box: Tab hands editing straight to the next box,
                             // and a reused editor would carry over the last box's draft
                             // and its "already committed" guard — dropping what you type.
-                            key={editItem.id}
+                            key={`${editItem.id}:${editingTitle ? 'title' : 'text'}`}
                             item={editItem}
+                            field={editingTitle ? 'title' : 'text'}
                             canvas={canvas}
                             onCommit={(id, patch) => { onUpdateShapePayload(id, patch) }}
-                            onClose={() => setEditingShapeId(null)}
+                            onClose={() => { setEditingShapeId(null); setEditingTitleId(null) }}
+                            onTitleDone={() => setEditingTitleId(null)}
                             onTab={(shift) => { if (shift) flow.createSibling(editItem.id); else flow.createNext(editItem.id, 's') }}
                         />
                     )

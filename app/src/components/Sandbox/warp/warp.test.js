@@ -1,0 +1,67 @@
+import { describe, it, expect } from 'vitest'
+import { warpView, warpTargets, warpLabel } from './warp'
+import { labelBox } from '../connectors/geometry'
+import { stickyLayout, onStickyStrip } from '../text/stickyLayout'
+import { defaultAlign, defaultVAlign, konvaTextProps } from '../text/textStyle'
+
+describe('warps', () => {
+  it('centres the target and keeps the zoom when it fits', () => {
+    const v = warpView({ x: 1000, y: 500, w: 200, h: 100 }, { x: 0, y: 0, zoom: 0.8 }, 1600, 900)
+    expect(v.zoom).toBe(0.8)
+    expect(v.x + 1100 * v.zoom).toBeCloseTo(800)   // target centre at the view centre
+    expect(v.y + 550 * v.zoom).toBeCloseTo(450)
+  })
+  it('zooms out just enough when the target would not fit', () => {
+    const v = warpView({ x: 0, y: 0, w: 4000, h: 1000 }, { x: 0, y: 0, zoom: 1 }, 1600, 900)
+    expect(v.zoom).toBeCloseTo((1600 - 112) / 4000)
+  })
+  it('lists nameable things, frames first, never the source or links', () => {
+    const items = [
+      { id: 's', type: 'shape', payload: { kind: 'rect', text: 'Click me' } },
+      { id: 'b', type: 'shape', payload: { kind: 'rect', text: 'Boss room\nsecond line' } },
+      { id: 'f', type: 'shape', payload: { kind: 'frame', title: 'Level 1' } },
+      { id: 'c', type: 'connector', payload: { label: 'x' } },
+      { id: 'n', type: 'shape', payload: { kind: 'rect' } },               // no text: nothing to call it
+      { id: 'k', type: 'shape', payload: { kind: 'sticky', title: 'Todo', text: 'a' } },
+    ]
+    expect(warpTargets(items, 's').map(t => `${t.kind}:${t.name}`)).toEqual(['Frame:Level 1', 'Sticky:Todo', 'Shape:Boss room'])
+    expect(warpLabel(items[3])).toBe(null)
+  })
+})
+
+describe('connector labels', () => {
+  const across = (len) => [0, 0, len, 0]
+  it('leave a clear gap to each end of their stretch of line', () => {
+    const b = labelBox(across(300), 'Connects for following character')
+    expect(b.x).toBeGreaterThanOrEqual(24 - 0.01)
+    expect(b.x + b.w).toBeLessThanOrEqual(300 - 24 + 0.01)
+  })
+  it('wrap long text into more lines instead of running wider', () => {
+    const b = labelBox(across(200), 'Connects for following character in the scene')
+    expect(b.lines.length).toBeGreaterThan(1)
+    expect(b.h).toBeGreaterThan(30)
+    expect(labelBox(across(600), 'yes').lines).toEqual(['yes'])
+  })
+  it('on a line running up or down, the width is free up to the cap', () => {
+    const b = labelBox([0, 0, 0, 400], 'Connects for following character')
+    expect(b.w).toBeLessThanOrEqual(220)
+    expect(b.lines.length).toBeGreaterThanOrEqual(1)
+  })
+})
+
+describe('sticky notes', () => {
+  it('start their text top-left; other shapes stay centred', () => {
+    expect([defaultAlign({ kind: 'sticky' }), defaultVAlign({ kind: 'sticky' })]).toEqual(['left', 'top'])
+    expect(konvaTextProps({ kind: 'rect' })).toMatchObject({ align: 'center', verticalAlign: 'middle' })
+    expect(konvaTextProps({ kind: 'sticky', textAlign: 'center' }).align).toBe('center')   // set explicitly: kept
+  })
+  it('a title gets a header strip and the body starts under it', () => {
+    const plain = stickyLayout(192, 192), titled = stickyLayout(192, 192, 'Sprint goals')
+    expect(plain.hasTitle).toBe(false)
+    expect(titled.hasTitle).toBe(true)
+    expect(titled.strip).toBeGreaterThan(plain.strip)
+    expect(titled.body.y).toBe(titled.strip)
+    expect(onStickyStrip({ x: 50, y: 5 }, 192, 192)).toBe(true)
+    expect(onStickyStrip({ x: 50, y: 120 }, 192, 192, 'Sprint goals')).toBe(false)
+  })
+})

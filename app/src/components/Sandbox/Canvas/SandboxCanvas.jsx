@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Stage } from 'react-konva'
 import GraphicsLayer from './GraphicsLayer'
+import { useSidebar } from '../../../contexts/SidebarContext'
 import ConnectorLayer from './ConnectorLayer'
 import GlowLayer from './GlowLayer'
 import { glowFor } from '../connectors/connected'
@@ -12,7 +13,7 @@ import { SHAPE_TOOLS } from '../../../hooks/useSandboxCanvas'
 import { isLineKind } from '../shapes/registry'
 import { itemHitTest, marqueeIntersects, normalizeRect, itemAABB, pointInPolygon, nearBoxBorder } from '../selection/hitTest'
 import { lineWorldPoints } from '../selection/lineHandles'
-import { connectorPoints, connectorHitTest } from '../connectors/geometry'
+import { connectorPoints, connectorHitTest, labelHit } from '../connectors/geometry'
 import { isFrame, frameHit, marqueeTakesFrame } from '../frames/frames'
 import { isFormat } from '../formats/formats'
 import { resolveHover } from '../selection/hover'
@@ -84,6 +85,10 @@ function SandboxCanvas({
     onImageDrop,           // (file, worldPoint)
     onShapeDoubleClick,    // (itemId) — double-click a shape to edit text
     editingShapeId,        // shape currently text-editing → hide its committed text
+    editingTitle = false,  // …and it's a sticky's title being edited, not its body
+    warpPicking = false,   // choosing a warp target: the next press picks what's under it (warp/warp.js)
+    onWarpPick,            // (id | null) — null: pressed empty board, cancel
+    onWarpPress,           // (event, id) — Ctrl+press on something that warps: a click flies
     clips,                 // Map(itemId → world rect): cropped to a frame/widget (selection/attach.js)
     topGraphicItems = [],  // graphics riding on a widget — drawn on the top canvas, above the widgets
     topConnectorItems = [],// links between two of those
@@ -116,16 +121,39 @@ function SandboxCanvas({
 
     const latestRef = useRef(null)
     latestRef.current = {
-        canvas, items, onWidgetIds, onStrokeCommit, onShapeCommit, onSelect, onMarqueeSelect,
+        canvas, items, plain, warpPicking, onWarpPick, onWarpPress, onWidgetIds, onStrokeCommit, onShapeCommit, onSelect, onMarqueeSelect,
         onErase, onPrecisionErase, onPrecisionEraseEnd, onSmartStroke, onPaint, onPlaceText, onImageDrop, onShapeDoubleClick, beginTransaction, endTransaction,
     }
+
+    // The board stays where it is on screen when its left or top edge moves
+    // (the sidebar shown or hidden): the view shifts the other way, so the
+    // sidebar covers part of the board instead of pushing it (the user's call,
+    // 2026-11-23). Not when presenting starts or stops: that sets the view itself.
+    // Checked right after the sidebar changes (below) — a ResizeObserver alone
+    // never fires in a hidden window — and on every resize; one shared record of
+    // the last edge, so a move is never applied twice.
+    const edgeRef = useRef(null)
+    const checkEdge = () => {
+        const el = containerRef.current
+        if (!el) return null
+        const r = el.getBoundingClientRect()
+        const plain = !!latestRef.current.plain
+        const edge = edgeRef.current
+        if (edge && edge.plain === plain && !plain && (r.left !== edge.x || r.top !== edge.y)) {
+            latestRef.current.canvas.panBy(edge.x - r.left, edge.y - r.top)
+        }
+        edgeRef.current = { x: r.left, y: r.top, plain }
+        return r
+    }
+    const { collapsed: sidebarCollapsed } = useSidebar() || {}
+    useLayoutEffect(() => { checkEdge() }, [sidebarCollapsed])
 
     useLayoutEffect(() => {
         const el = containerRef.current
         if (!el) return
         const measure = () => {
-            const r = el.getBoundingClientRect()
-            setSize({ width: r.width, height: r.height })
+            const r = checkEdge()
+            if (r) setSize({ width: r.width, height: r.height })
         }
         measure()
         const ro = new ResizeObserver(measure)
@@ -237,7 +265,8 @@ function SandboxCanvas({
                 const ordered = connectors.sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0))
                 for (const c of ordered) {
                     const pts = connectorPoints(c, byId)
-                    if (pts && connectorHitTest(pts, world.x, world.y, tol)) return c
+                    // Its label counts too: clicking the words selects the link.
+                    if (pts && (connectorHitTest(pts, world.x, world.y, tol) || labelHit(pts, c.payload?.label, world.x, world.y))) return c
                 }
             }
             if (hollow) return hollow
@@ -439,6 +468,18 @@ function SandboxCanvas({
                 return
             }
 
+            // Picking a warp target: what's under the press — a frame anywhere
+            // inside it, not just its title — or, on empty board, cancel.
+            if (latestRef.current.warpPicking) {
+                let pick = topHitAt(world)
+                if (!pick) {
+                    const inside = latestRef.current.items.filter(f => isFrame(f) && world.x >= f.x && world.x <= f.x + f.w && world.y >= f.y && world.y <= f.y + f.h)
+                    pick = inside.sort((a, b) => a.w * a.h - b.w * b.h)[0] || null
+                }
+                latestRef.current.onWarpPick?.(pick?.id ?? null)
+                return
+            }
+
             // pointer tool — near a shape's dot (magnetised): start an arrow from it.
             const api = canvas.overlayApiRef?.current
             if (canvas.hoverId != null && canvas.hoverSide && api?.beginConnectorFrom) {
@@ -448,6 +489,12 @@ function SandboxCanvas({
             // …else select what's under the pointer and let the same press drag it
             // (no click-then-drag). Connectors stay click-to-select.
             const hit = topHitAt(world)
+            // Ctrl+click on something that warps flies there (no selecting); a Ctrl+drag still moves it.
+            if (hit && (e.ctrlKey || e.metaKey) && hit.payload?.warpTo && hit.type !== 'connector' && latestRef.current.onWarpPress) {
+                latestRef.current.onWarpPress(e, hit.id)
+                if (!hit.payload?.locked && api?.beginMove) api.beginMove(e, [hit.id])
+                return
+            }
             if (hit) {
                 const wasSelected = canvas.selectedIds.has(hit.id)
                 latestRef.current.onSelect?.(hit.id, e.shiftKey)
@@ -794,7 +841,7 @@ function SandboxCanvas({
             const hit = topHitAt(world)
             // A double-click on empty board does nothing (the user's call: it used
             // to make a box there, too easily by accident).
-            if (hit && hit.type === 'shape') cb(hit.id)
+            if (hit && hit.type === 'shape') cb(hit.id, world)
         }
 
         // Clear the connection-dot hover when the pointer leaves the canvas.
@@ -924,7 +971,7 @@ function SandboxCanvas({
                 <FrameLayer frameItems={frameItems} zoom={canvas.viewport.zoom} editingFrameId={editingFrameId} clips={clips} cutLabels={frameCutLabels} />
                 <GlowLayer glow={glow} byId={byId} cutIds={canvas.selectedIds} />
                 <ConnectorLayer connectorItems={connectorItems} byId={byId} selectedIds={canvas.selectedIds} />
-                <GraphicsLayer graphicItems={visibleGraphics} editingShapeId={editingShapeId} clips={clips} />
+                <GraphicsLayer graphicItems={visibleGraphics} editingShapeId={editingShapeId} editingTitle={editingTitle} clips={clips} />
             </Stage>
 
             <OverlayLayer viewport={canvas.viewport} width={size.width} height={size.height} passThrough={passesCards(tool)}>
@@ -949,7 +996,7 @@ function SandboxCanvas({
             >
                 {glow && topIds.size > 0 && <GlowLayer glow={glow} byId={byId} only={topIds} cutIds={canvas.selectedIds} />}
                 {topConnectorItems.length > 0 && <ConnectorLayer connectorItems={topConnectorItems} byId={byId} selectedIds={canvas.selectedIds} />}
-                {topGraphicItems.length > 0 && <GraphicsLayer graphicItems={topGraphicItems} editingShapeId={editingShapeId} clips={clips} />}
+                {topGraphicItems.length > 0 && <GraphicsLayer graphicItems={topGraphicItems} editingShapeId={editingShapeId} editingTitle={editingTitle} clips={clips} />}
                 <ActiveLayer
                     activeStrokeRef={canvas.activeStrokeRef}
                     activeShapeRef={canvas.activeShapeRef}

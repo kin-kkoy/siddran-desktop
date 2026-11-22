@@ -358,18 +358,84 @@ export function connectorMidpoint(points) {
 
 export const LABEL_FONT = 13
 
+// The label's pill (the user's ticket, 2026-11-23): it never runs into the
+// boxes the line joins — a clear gap at each end of its stretch of line — and
+// long text always wraps, word by word, making the pill taller instead.
+export const LABEL_LINE = 1.3          // line height, × LABEL_FONT
+const LABEL_PAD_X = 10, LABEL_PAD_Y = 5
+const LABEL_GAP = 24                   // world px kept clear between the pill and each end
+const LABEL_MAX_W = 220, LABEL_MIN_W = 48
+export const LABEL_FONT_FAMILY = 'Arial'   // what the canvas draws it in (Konva's default)
+
+let labelCtx
+const labelTextW = (s) => {
+    if (labelCtx === undefined) { try { labelCtx = document.createElement('canvas').getContext('2d') } catch { labelCtx = null } }
+    if (!labelCtx) return s.length * LABEL_FONT * 0.6
+    labelCtx.font = `${LABEL_FONT}px ${LABEL_FONT_FAMILY}`
+    return labelCtx.measureText(s).width
+}
+
+/** `label` wrapped to `width`: word by word; a word longer than the width gets a line to itself. */
+const wrapCache = new Map()
+export function wrapLabel(label, width) {
+    const key = `${Math.round(width)}|${label}`
+    const hit = wrapCache.get(key)
+    if (hit) return hit
+    const lines = []
+    for (const para of String(label).split('\n')) {
+        let line = ''
+        for (const word of para.split(/\s+/).filter(Boolean)) {
+            const next = line ? `${line} ${word}` : word
+            if (line && labelTextW(next) > width) { lines.push(line); line = word } else line = next
+        }
+        lines.push(line)
+    }
+    if (wrapCache.size > 2000) wrapCache.clear()
+    const out = { lines, w: Math.max(...lines.map(labelTextW)) }
+    wrapCache.set(key, out)
+    return out
+}
+
 /**
- * The pill a connector's label sits in ("yes" / "no" on a decision's branches):
- * centred on the line's midpoint, width estimated rather than measured so a
- * label costs no layout pass. Shared by the canvas and the note SVG so the two
- * draw it identically.
+ * How wide a label may be where it sits: the stretch of line holding the
+ * midpoint, less a gap at each end, if it runs across; a line running up or
+ * down leaves the pill's width free (up to the cap).
+ */
+function labelRoom(points, mid) {
+    for (let i = 0; i < points.length - 2; i += 2) {
+        const ax = points[i], ay = points[i + 1], bx = points[i + 2], by = points[i + 3]
+        const minX = Math.min(ax, bx) - 0.5, maxX = Math.max(ax, bx) + 0.5, minY = Math.min(ay, by) - 0.5, maxY = Math.max(ay, by) + 0.5
+        if (mid.x < minX || mid.x > maxX || mid.y < minY || mid.y > maxY) continue
+        const dx = Math.abs(bx - ax), dy = Math.abs(by - ay)
+        if (dy > dx) return LABEL_MAX_W
+        // Centred on the midpoint: the nearer end decides.
+        const half = Math.min(Math.abs(mid.x - ax), Math.abs(mid.x - bx))
+        return 2 * half - 2 * LABEL_GAP
+    }
+    return LABEL_MAX_W
+}
+
+/**
+ * The pill a connector's label sits in: centred on the line's midpoint, at
+ * most as wide as its stretch of line allows, the text wrapped to fit.
+ * Shared by the canvas, the Diagram editor and the note SVG so all three draw
+ * it the same. Returns { x, y, w, h, lines, lineH } or null.
  */
 export function labelBox(points, label) {
     const mid = connectorMidpoint(points)
-    if (!mid || !label) return null
-    const w = Math.max(24, Math.round(label.length * LABEL_FONT * 0.6) + 14)
-    const h = LABEL_FONT + 10
-    return { x: mid.x - w / 2, y: mid.y - h / 2, w, h }
+    if (!mid || !label || !String(label).trim()) return null
+    const room = Math.max(LABEL_MIN_W, Math.min(LABEL_MAX_W, labelRoom(points, mid)))
+    const { lines, w: textW } = wrapLabel(label, room - LABEL_PAD_X * 2)
+    const lineH = LABEL_FONT * LABEL_LINE
+    const w = Math.max(24, Math.ceil(textW) + LABEL_PAD_X * 2)
+    const h = Math.round(lines.length * lineH + LABEL_PAD_Y * 2)
+    return { x: mid.x - w / 2, y: mid.y - h / 2, w, h, lines, lineH }
+}
+
+/** Is (wx, wy) on a connector's label? A click there selects the connector. */
+export function labelHit(points, label, wx, wy) {
+    const b = labelBox(points, label)
+    return !!b && wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h
 }
 
 /**

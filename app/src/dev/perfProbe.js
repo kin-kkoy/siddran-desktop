@@ -17,6 +17,7 @@
 //   fourfix:<boardId> — no box on an empty double-click; panning over a Doc never types; a Shift-dropped box starts at the pointer; export doesn't freeze the board (runFourFix)
 //   fsnap:<boardId> — frame-scoped snapping, Ctrl to switch it off, the frame magnet, resize scope (runFrameSnap)
 //   cardzoom:<boardId> — text/task cards keep their text in proportion when zoomed out; Shift/Alt+wheel pan (runCardZoom)
+//   tickets:<boardId> — header arrows, sidebar keeps the board still, sticky title/top-left, label gaps+wrap+click, warps (runTickets)
 //   hits:<boardId>   — clicks reach links inside an unfilled box; a drawn arrow becomes a curved link (runHits)
 //   glow:<boardId>   — connection outlines, the two-row shape bar, a new diagram centred on the view (runGlow)
 //
@@ -2246,3 +2247,130 @@ async function runCardZoom() {
     send('done', true)
 }
 if (spec.startsWith('cardzoom:') && boardId) runCardZoom().catch(e => send('error', `${e?.message} @ ${e?.stack}`))
+
+// ── tickets:<boardId> — the 2026-11-23 batch: (1) the back/forward arrows sit
+// beside the show-sidebar button; (2) showing or hiding the sidebar leaves the
+// board where it is on screen; (3) stickies: text top-left, a title in the top
+// strip (double-click it); (4) connector labels keep clear of the ends, wrap,
+// and a click on one selects its link; (5) warps: set from the bar's list or by
+// clicking the target, Ctrl+click flies there.
+async function runTickets() {
+    await waitFor(() => document.querySelector('#root')?.children.length)
+    await sleep(3000)
+    go(`/sandboxes/${boardId}`)
+    const stage = await waitFor(() => window.Konva?.stages?.find(s => s.container()?.isConnected))
+    await sleep(1500)
+    key('Escape')
+    key('0', { ctrlKey: true }); await sleep(600)
+    const raf = window.requestAnimationFrame
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16)
+    const store = await import('../hooks/sandboxItemsStore')
+    const live = () => store.getSnapshot(boardId)
+    const get = (id) => live().find(i => i.id === id)
+    const kc = stage.content.querySelector('canvas')
+    const rect = () => stage.container().getBoundingClientRect()
+    const toClient = (wx, wy) => ({ x: rect().left + stage.x() + wx * stage.scaleX(), y: rect().top + stage.y() + wy * stage.scaleY() })
+    const press = async (wx, wy, opts = {}) => {
+        const p = toClient(wx, wy)
+        kc.dispatchEvent(ptr('pointerdown', p.x, p.y, opts)); window.dispatchEvent(ptr('pointerup', p.x, p.y, opts)); kc.dispatchEvent(ptr('pointerup', p.x, p.y, opts))
+        await sleep(500)
+    }
+    const r = (b) => b && { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top) }
+    try {
+        // (1)+(2) The sidebar: hide it, then show it.
+        const collapse = () => document.querySelector('button[aria-label="Collapse sidebar"]')
+        const header = () => document.querySelector('header')
+        const z = stage.scaleX()
+        const c0 = { x: (rect().width / 2 - stage.x()) / z, y: (rect().height / 2 - stage.y()) / z }
+        const screenOfC0 = () => { const p = toClient(c0.x, c0.y); return { x: Math.round(p.x), y: Math.round(p.y) } }
+        const before = { canvasLeft: Math.round(rect().left), c0: screenOfC0() }
+        collapse()?.click(); await sleep(900)
+        const show = document.querySelector('header button[aria-label="Show sidebar"]'), back = document.querySelector('header button[aria-label="Back"]')
+        const title = header()?.querySelector('input')?.getBoundingClientRect()
+        const hidden = { canvasLeft: Math.round(rect().left), c0: screenOfC0(), showBtn: r(show?.getBoundingClientRect()), back: r(back?.getBoundingClientRect()),
+            gapShowToBack: show && back && Math.round(back.getBoundingClientRect().left - show.getBoundingClientRect().right),
+            titleCentreOffFromHeaderCentre: title && Math.round((title.left + title.right) / 2 - (header().getBoundingClientRect().left + header().getBoundingClientRect().right) / 2) }
+        show?.click(); await sleep(900)
+        const shown = { canvasLeft: Math.round(rect().left), c0: screenOfC0(), back: r(document.querySelector('header button[aria-label="Back"]')?.getBoundingClientRect()) }
+        await step('sidebar', { before, hidden, shown })
+
+        // (3) Stickies.
+        const cx = c0.x, cy = c0.y
+        const S = store.addItem(boardId, { type: 'shape', x: cx - 400, y: cy - 250, w: 192, h: 192, rotation: 0, z_index: 6000, payload: { kind: 'sticky', fill: '#FFE45C', text: 'Ship the camera rig' } })
+        await sleep(700)
+        const textNodes = () => stage.find('Text').filter(n => n.text() === 'Ship the camera rig' || n.text() === 'Sprint goals')
+        const body0 = textNodes().find(n => n.text() === 'Ship the camera rig')
+        const untitled = { align: body0?.align(), vAlign: body0?.verticalAlign(), bodyY: body0 && Math.round(body0.y()) }
+        // Double-click the top strip: the title editor.
+        await press(S.x + 60, S.y + 8)
+        const dbl = (wx, wy) => { const p = toClient(wx, wy); kc.dispatchEvent(new MouseEvent('dblclick', { clientX: p.x, clientY: p.y, bubbles: true, cancelable: true })) }
+        dbl(S.x + 60, S.y + 8); await sleep(600)
+        const tIn = document.querySelector('input[aria-label="Sticky title"]')
+        const titleEditor = !!tIn
+        if (tIn) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(tIn, 'Sprint goals')
+            tIn.dispatchEvent(new Event('input', { bubbles: true }))
+            tIn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(600)
+        }
+        const t1 = textNodes().find(n => n.text() === 'Sprint goals'), b1 = textNodes().find(n => n.text() === 'Ship the camera rig')
+        const titled = { payloadTitle: get(S.id).payload.title, titleDrawn: !!t1, titleBold: t1?.fontStyle(), bodyY: b1 && Math.round(b1.y()), titleH: t1 && Math.round(t1.height()) }
+        // Double-click the body: the body editor (a textarea), not the title.
+        key('Escape'); await sleep(200)
+        await press(S.x + 90, S.y + 120)
+        dbl(S.x + 90, S.y + 120); await sleep(600)
+        const bodyEditor = { textarea: !!document.querySelector('textarea[data-sb-handle="true"]'), titleInput: !!document.querySelector('input[aria-label="Sticky title"]') }
+        document.activeElement?.blur?.(); await sleep(300); key('Escape'); await sleep(300)
+        await step('sticky', { untitled, titleEditor, titled, bodyEditor })
+
+        // (4) Connector label between two boxes 300 apart.
+        const A = store.addItem(boardId, { type: 'shape', x: cx - 400, y: cy + 100, w: 160, h: 60, rotation: 0, z_index: 6001, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text: 'Player' } })
+        const B = store.addItem(boardId, { type: 'shape', x: cx + 60, y: cy + 100, w: 160, h: 60, rotation: 0, z_index: 6002, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text: 'Character' } })
+        const L = store.addItem(boardId, { type: 'connector', x: 0, y: 0, w: 0, h: 0, rotation: 0, z_index: 2000, payload: { from: { itemId: A.id, side: 'e' }, to: { itemId: B.id, side: 'w' }, routing: 'straight', head: 'arrow', stroke: '#e2ddf5', strokeWidth: 2, label: 'Connects for following character' } })
+        await sleep(800)
+        const lab = stage.find('Text').find(n => n.text().replace(/\n/g, ' ') === 'Connects for following character')
+        const pill = lab && { left: Math.round(lab.x() - (A.x + A.w)), right: Math.round((B.x) - (lab.x() + lab.width())), lines: lab.text().split('\n').length }
+        key('Escape'); await sleep(200)
+        await press(lab.x() + 6, lab.y() + lab.height() / 2)     // near the pill's left end, off the line's own hit band
+        await step('label', { pill, selectedLink: !!document.querySelector('input[aria-label="Arrow label"]'), selectedIsL: get(L.id) && document.querySelector('input[aria-label="Arrow label"]')?.value })
+
+        // (5) Warps: a frame far off to the right; a shape that warps to it.
+        key('Escape'); await sleep(200)
+        const F = store.addItem(boardId, { type: 'shape', x: cx + 3000, y: cy + 1500, w: 800, h: 500, rotation: 0, z_index: -50, payload: { kind: 'frame', title: 'Warp probe frame', fill: 'rgba(128,128,150,0.10)', stroke: 'rgba(160,160,190,0.35)', strokeWidth: 1 } })
+        const W = store.addItem(boardId, { type: 'shape', x: cx - 150, y: cy - 250, w: 140, h: 60, rotation: 0, z_index: 6003, payload: { kind: 'roundedRect', fill: '#334', stroke: '#99a', strokeWidth: 2, text: 'Click me' } })
+        await sleep(700)
+        await press(W.x + 70, W.y + 30)
+        const warpBtn = () => document.querySelector('button[aria-label="Warp to"]')
+        const btn0 = { present: !!warpBtn(), disabled: warpBtn()?.disabled, title: warpBtn()?.title }
+        warpBtn()?.click(); await sleep(400)
+        const rows = [...document.querySelectorAll('button[class*="warpRow"]')].map(b => b.textContent)
+        ;[...document.querySelectorAll('button[class*="warpRow"]')].find(b => b.textContent.includes('Warp probe frame'))?.click(); await sleep(500)
+        const setFromList = get(W.id).payload.warpTo === F.id
+        key('Escape'); await sleep(300)
+        const v0 = { x: stage.x(), y: stage.y(), zoom: stage.scaleX() }
+        await press(W.x + 70, W.y + 30, { ctrlKey: true })
+        await sleep(800)
+        const fc = toClient(F.x + F.w / 2, F.y + F.h / 2), rc = rect()
+        const flew = { moved: Math.round(Math.hypot(stage.x() - v0.x, stage.y() - v0.y)), zoomKept: +stage.scaleX().toFixed(3) === +v0.zoom.toFixed(3),
+            frameCentreOffView: [Math.round(fc.x - (rc.left + rc.width / 2)), Math.round(fc.y - (rc.top + rc.height / 2))], selectedNothing: !warpBtn() }
+        await step('warp-list', { btn0, rows: rows.slice(0, 6), setFromList, flew })
+        // Back to the shape; pick the target on the board instead (the sticky).
+        key('0', { ctrlKey: true }); await sleep(600)
+        await press(W.x + 70, W.y + 30)
+        warpBtn()?.click(); await sleep(400)
+        ;[...document.querySelectorAll('button[class*="warpRow"]')].find(b => b.textContent.includes('Click it on the board'))?.click(); await sleep(500)
+        const hint = document.querySelector('[class*="warpHint"]')?.textContent
+        await press(S.x + 90, S.y + 120)
+        const picked = { hintShown: !!hint, warpTo: get(W.id).payload.warpTo === S.id ? 'sticky' : get(W.id).payload.warpTo, hintGone: !document.querySelector('[class*="warpHint"]') }
+        // Esc cancels a pick.
+        await press(W.x + 70, W.y + 30)
+        warpBtn()?.click(); await sleep(400)
+        ;[...document.querySelectorAll('button[class*="warpRow"]')].find(b => b.textContent.includes('Click it on the board'))?.click(); await sleep(400)
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(400)
+        await step('warp-pick', { ...picked, escCancels: !document.querySelector('[class*="warpHint"]'), stillSticky: get(W.id).payload.warpTo === S.id })
+        // A multi-selection: the warp button stays, dimmed.
+        key('a', { ctrlKey: true }); await sleep(500)
+        await step('warp-multi', { present: !!warpBtn(), disabled: warpBtn()?.disabled, title: warpBtn()?.title })
+    } finally { window.requestAnimationFrame = raf }
+    send('done', true)
+}
+if (spec.startsWith('tickets:') && boardId) runTickets().catch(e => send('error', `${e?.message} @ ${e?.stack}`))

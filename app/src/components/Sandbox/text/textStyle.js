@@ -50,6 +50,13 @@ export function stepFontSize(size, dir) {
 export const clampFont = (n) => Math.max(MIN_FONT, Math.min(MAX_FONT, Math.round(Number(n) || 16)))
 
 /** Konva <Text> props for a payload. */
+/**
+ * Where a shape's text sits when its payload doesn't say: shapes centre it;
+ * a sticky starts at the top-left like a Doc (the user's ticket, 2026-11-23).
+ */
+export const defaultAlign = (p) => (p?.kind === 'sticky' ? 'left' : 'center')
+export const defaultVAlign = (p) => (p?.kind === 'sticky' ? 'top' : 'middle')
+
 export function konvaTextProps(p) {
     const style = [p.italic && 'italic', p.bold && 'bold'].filter(Boolean).join(' ') || 'normal'
     const deco = [p.underline && 'underline', p.strike && 'line-through'].filter(Boolean).join(' ')
@@ -57,8 +64,8 @@ export function konvaTextProps(p) {
         fontFamily: fontCss(p),
         fontStyle: style,
         textDecoration: deco || undefined,
-        align: p.textAlign === 'justify' ? 'justify' : (p.textAlign || 'center'),
-        verticalAlign: p.verticalAlign || 'middle',
+        align: p.textAlign === 'justify' ? 'justify' : (p.textAlign || defaultAlign(p)),
+        verticalAlign: p.verticalAlign || defaultVAlign(p),
         lineHeight: p.lineHeight || 1.2,
     }
 }

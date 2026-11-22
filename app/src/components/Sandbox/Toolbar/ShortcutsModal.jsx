@@ -54,6 +54,7 @@ const GROUPS = [
         rows: [
             ['Pan', ['Space', 'drag']], ['Zoom', ['Scroll']],
             ['Move left / right', ['⇧', 'Scroll']], ['Move up / down', ['Alt', 'Scroll']],
+            ['Fly to where it warps (set on its bar)', ['⌘', 'Click']],
             ['Zoom to fit', ['1']], ['Reset zoom', ['⌘', '0']], ['This help', ['?']],
         ],
     },

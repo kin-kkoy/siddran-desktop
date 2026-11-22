@@ -9,7 +9,7 @@ import {
     LuAlignLeft, LuAlignCenter, LuAlignRight, LuAlignJustify,
     LuAlignVerticalJustifyStart, LuAlignVerticalJustifyCenter, LuAlignVerticalJustifyEnd,
     LuLock, LuLockOpen, LuGroup, LuUngroup, LuArrowLeftRight, LuImageDown, LuLoaderCircle, LuFrame, LuPaintBucket,
-    LuPencil, LuMaximize2, LuCrop, LuMagnet,
+    LuPencil, LuMaximize2, LuCrop, LuMagnet, LuHeading, LuNavigation,
 } from 'react-icons/lu'
 import SlideButtons from '../slides/SlideButtons'
 import { DiagramIcon, NextStepIcon } from '../flow/icons'
@@ -20,11 +20,13 @@ import { HEAD_TYPES, HEAD_LABELS } from '../connectors/heads'
 import { LINE_STYLES, lineStyleOf } from '../connectors/lineStyle'
 import { LINK_PALETTE as PALETTE, ROUTINGS, LINE_GLYPH, HEAD_GLYPH } from '../connectors/controls'
 import { SHAPES, SHAPE_GROUPS, shapesInGroup, isLineKind } from '../shapes/registry'
-import { FONT_FAMILIES, FONT_SIZES, TEXT_PRESETS, stepFontSize, STICKY_COLORS } from '../text/textStyle'
+import { FONT_FAMILIES, FONT_SIZES, TEXT_PRESETS, stepFontSize, STICKY_COLORS, defaultAlign, defaultVAlign } from '../text/textStyle'
 import { isFrame, FRAME_FILLS, frameTitlePx, FRAME_TITLE_MIN, FRAME_TITLE_MAX } from '../frames/frames'
 import { isFormat } from '../formats/formats'
 import { convertibleLine } from '../connectors/fromLine'
 import { CustomColor } from '../Toolbar/ColorMenu'
+import WarpMenu from '../warp/WarpMenu'
+import { canWarp } from '../warp/warp'
 
 /**
  * Floating contextual action bar — sits above the current selection and follows
@@ -142,6 +144,9 @@ function ContextToolbar({
     exporting = false,  // a PNG export is running: its button spins
     slideActions,       // frames ⇄ slides, slide size, new slide, present (slides/SlideButtons)
     onEditText,
+    onEditStickyTitle,
+    onSetWarp,          // (id, targetId | null) — what Ctrl+clicking it flies to (warp/warp.js)
+    onPickWarp,         // (id) — choose that target by clicking it on the board
     onRevertInk,        // (id) — a smart-drawn shape back to the ink it came from
     onLineToConnector,  // (routing) — the selected line/arrow shapes become links with that routing
     beginTransaction,
@@ -290,7 +295,7 @@ function ContextToolbar({
     const ref = textTargets[0]?.payload || {}
     const refIsText = textTargets[0]?.type === 'text'
     const fontSize = ref.fontSize || (refIsText ? 18 : 16)
-    const textAlign = ref.textAlign || (refIsText ? 'left' : 'center')
+    const textAlign = ref.textAlign || (refIsText ? 'left' : defaultAlign(ref))
     const textColor = (refIsText ? ref.color : ref.textColor) || '#ffffff'
     const fontFamily = ref.fontFamily || 'sans'
     const preset = Object.keys(TEXT_PRESETS).find(k => {
@@ -386,9 +391,9 @@ function ContextToolbar({
                         <>
                             <div className={styles.sep} />
                             {V_ALIGN.map(a => (
-                                <button key={a.v} className={(ref.verticalAlign || 'middle') === a.v ? styles.btnActive : styles.btn}
+                                <button key={a.v} className={(ref.verticalAlign || defaultVAlign(ref)) === a.v ? styles.btnActive : styles.btn}
                                     onClick={() => patchText({ verticalAlign: a.v })} title={a.title} aria-label={a.title}
-                                    aria-pressed={(ref.verticalAlign || 'middle') === a.v}>
+                                    aria-pressed={(ref.verticalAlign || defaultVAlign(ref)) === a.v}>
                                     <a.Icon size={18} />
                                 </button>
                             ))}
@@ -477,6 +482,14 @@ function ContextToolbar({
                     <>
                         <SwatchMenu id="sticky" open={openMenu} setOpen={setOpenMenu} value={stickies[0].payload?.fill} colors={STICKY_COLORS}
                             title="Sticky colour" onPick={(c) => patchItems(stickies, { fill: c })} />
+                        {/* The title lives in the sticky's top strip (text/stickyLayout.js). One sticky at a time. */}
+                        <button className={styles.btn} disabled={stickies.length !== 1 || !onEditStickyTitle}
+                            onClick={() => onEditStickyTitle?.(stickies[0].id)} aria-label="Sticky title"
+                            title={stickies.length === 1
+                                ? (stickies[0].payload?.title ? 'Edit the title (or double-click the top strip)' : 'Add a title in the top strip (or double-click the strip)')
+                                : 'Select one sticky to give it a title'}>
+                            <LuHeading size={18} />
+                        </button>
                         <div className={styles.sep} />
                     </>
                 )}
@@ -630,6 +643,16 @@ function ContextToolbar({
                 )}
 
                 <div className={styles.sep} />
+                {/* Warp: one thing at a time; dimmed otherwise. */}
+                {onSetWarp && (boxItems.length === 1 && selectedItems.length === 1 && canWarp(boxItems[0]) && !locked ? (
+                    <WarpMenu item={boxItems[0]} items={items || []} open={openMenu} setOpen={setOpenMenu} styles={styles}
+                        onSetWarp={(t) => onSetWarp(boxItems[0].id, t)} onPickOnBoard={() => onPickWarp?.(boxItems[0].id)} />
+                ) : (
+                    <button className={styles.btn} disabled aria-label="Warp to"
+                        title={locked ? 'Unlock it to set where it warps to' : 'Select one thing to set where Ctrl+clicking it flies to'}>
+                        <LuNavigation size={17} />
+                    </button>
+                ))}
                 {onFrameSelection && boxItems.length >= 2 && frames.length === 0 && (
                     <button className={styles.btn} onClick={() => onFrameSelection?.()} title="Put these in a frame" aria-label="Frame selection">
                         <LuFrame size={18} />
