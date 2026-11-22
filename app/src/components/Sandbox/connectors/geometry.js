@@ -362,7 +362,8 @@ export const LABEL_FONT = 13
 // boxes the line joins — a clear gap at each end of its stretch of line — and
 // long text always wraps, word by word, making the pill taller instead.
 export const LABEL_LINE = 1.3          // line height, × LABEL_FONT
-const LABEL_PAD_X = 10, LABEL_PAD_Y = 5
+export const LABEL_PAD_X = 10
+const LABEL_PAD_Y = 5
 const LABEL_GAP = 24                   // world px kept clear between the pill and each end
 const LABEL_MAX_W = 220, LABEL_MIN_W = 48
 export const LABEL_FONT_FAMILY = 'Arial'   // what the canvas draws it in (Konva's default)
@@ -397,45 +398,100 @@ export function wrapLabel(label, width) {
 }
 
 /**
- * How wide a label may be where it sits: the stretch of line holding the
- * midpoint, less a gap at each end, if it runs across; a line running up or
- * down leaves the pill's width free (up to the cap).
+ * The stretch of line holding the midpoint: whether it runs up/down, and how
+ * much room a label centred on the midpoint has along it before the gaps at
+ * each end.
  */
-function labelRoom(points, mid) {
+function labelSegment(points, mid) {
     for (let i = 0; i < points.length - 2; i += 2) {
         const ax = points[i], ay = points[i + 1], bx = points[i + 2], by = points[i + 3]
         const minX = Math.min(ax, bx) - 0.5, maxX = Math.max(ax, bx) + 0.5, minY = Math.min(ay, by) - 0.5, maxY = Math.max(ay, by) + 0.5
         if (mid.x < minX || mid.x > maxX || mid.y < minY || mid.y > maxY) continue
-        const dx = Math.abs(bx - ax), dy = Math.abs(by - ay)
-        if (dy > dx) return LABEL_MAX_W
+        const vertical = Math.abs(by - ay) > Math.abs(bx - ax)
         // Centred on the midpoint: the nearer end decides.
-        const half = Math.min(Math.abs(mid.x - ax), Math.abs(mid.x - bx))
-        return 2 * half - 2 * LABEL_GAP
+        const half = vertical ? Math.min(Math.abs(mid.y - ay), Math.abs(mid.y - by)) : Math.min(Math.abs(mid.x - ax), Math.abs(mid.x - bx))
+        return { vertical, along: 2 * half - 2 * LABEL_GAP }
     }
-    return LABEL_MAX_W
+    return { vertical: false, along: LABEL_MAX_W }
 }
 
 /**
- * The pill a connector's label sits in: centred on the line's midpoint, at
- * most as wide as its stretch of line allows, the text wrapped to fit.
- * Shared by the canvas, the Diagram editor and the note SVG so all three draw
- * it the same. Returns { x, y, w, h, lines, lineH } or null.
+ * Where a label sits (payload.labelPos, the user's call 2026-11-23: a label
+ * never sits across a line that still shows through it):
+ *   left/right lines — 'above' (default: resting on the line) or 'cut' (on
+ *     the line, which stops around the words);
+ *   up/down lines — 'cut' (default), 'beside' (to the right, left-aligned) or
+ *     'along' (turned to read down the line, letters' feet toward it).
+ * A value that doesn't fit the line's direction falls back to its default.
+ */
+export const LABEL_POS_ACROSS = ['above', 'cut']
+export const LABEL_POS_UPDOWN = ['cut', 'beside', 'along']
+export function labelPosOf(p, vertical) {
+    const v = p?.labelPos
+    if (vertical) return LABEL_POS_UPDOWN.includes(v) ? v : 'cut'
+    return LABEL_POS_ACROSS.includes(v) ? v : 'above'
+}
+
+const ABOVE_GAP = 4   // world px between the line and a label resting on it
+const BESIDE_GAP = 8  // … and a label beside an up/down line
+
+/**
+ * The box a connector's label takes: at most as wide as its room (or the
+ * width the user dragged it to, payload.labelWidth), the text wrapped to fit,
+ * placed per labelPosOf. Shared by the canvas, the Diagram editor and the note
+ * SVG. Returns { x, y, w, h, lines, lineH, pos, vertical, align, rotate, tw, th }:
+ * x/y/w/h the box on the board (what's hit, and drawn behind the words); a
+ * turned label ('along', rotate 90) is laid out tw × th before turning.
  */
 export const LABEL_WIDTH_MAX = 1200
-export function labelBox(points, label, width = null) {
+export function labelBox(points, label, width = null, pos = null) {
     const mid = connectorMidpoint(points)
     if (!mid || !label || !String(label).trim()) return null
-    // `width` (payload.labelWidth): the user dragged the label to this width —
-    // it wraps to that instead of the automatic room.
+    const seg = labelSegment(points, mid)
+    const where = labelPosOf({ labelPos: pos }, seg.vertical)
+    // How long it may run: across a left/right line, or down an up/down one
+    // when turned; on or beside an up/down line it's free up to the cap.
+    const auto = seg.vertical && where !== 'along' ? LABEL_MAX_W : seg.along
     const room = width > 0
         ? Math.max(LABEL_MIN_W, Math.min(LABEL_WIDTH_MAX, width))
-        : Math.max(LABEL_MIN_W, Math.min(LABEL_MAX_W, labelRoom(points, mid)))
+        : Math.max(LABEL_MIN_W, Math.min(LABEL_MAX_W, auto))
     const { lines, w: textW } = wrapLabel(label, room - LABEL_PAD_X * 2)
     const lineH = LABEL_FONT * LABEL_LINE
     // Never wider than its room — unless one word alone is longer than that.
-    const w = Math.max(24, Math.min(Math.ceil(textW) + LABEL_PAD_X * 2, Math.max(room, textW + LABEL_PAD_X * 2)))
-    const h = Math.round(lines.length * lineH + LABEL_PAD_Y * 2)
-    return { x: mid.x - w / 2, y: mid.y - h / 2, w, h, lines, lineH }
+    const tw = Math.max(24, Math.min(Math.ceil(textW) + LABEL_PAD_X * 2, Math.max(room, textW + LABEL_PAD_X * 2)))
+    const th = Math.round(lines.length * lineH + LABEL_PAD_Y * 2)
+    const base = { lines, lineH, pos: where, vertical: seg.vertical, tw, th, align: 'center', rotate: 0, mid }
+    if (where === 'above') return { ...base, x: mid.x - tw / 2, y: mid.y - ABOVE_GAP - th, w: tw, h: th }
+    if (where === 'beside') return { ...base, align: 'left', x: mid.x + BESIDE_GAP, y: mid.y - th / 2, w: tw, h: th }
+    if (where === 'along') return { ...base, rotate: 90, x: mid.x + BESIDE_GAP / 2, y: mid.y - tw / 2, w: th, h: tw }
+    return { ...base, x: mid.x - tw / 2, y: mid.y - th / 2, w: tw, h: th }   // cut
+}
+
+/**
+ * A polyline with the stretch inside box `r` (plus `pad`) taken out — for a
+ * 'cut' label: the line stops around the words. Returns a list of polylines.
+ */
+export function cutPolyline(points, r, pad = 3) {
+    const x0 = r.x - pad, y0 = r.y - pad, x1 = r.x + r.w + pad, y1 = r.y + r.h + pad
+    const out = []
+    let cur = [points[0], points[1]]
+    for (let i = 0; i < points.length - 2; i += 2) {
+        const ax = points[i], ay = points[i + 1], bx = points[i + 2], by = points[i + 3]
+        // Liang–Barsky: the part of a→b inside the box, as t in [t0, t1].
+        const dx = bx - ax, dy = by - ay
+        let t0 = 0, t1 = 1, inside = true
+        for (const [pp, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+            if (pp === 0) { if (q < 0) { inside = false; break } continue }
+            const t = q / pp
+            if (pp < 0) { if (t > t1) { inside = false; break } if (t > t0) t0 = t } else { if (t < t0) { inside = false; break } if (t < t1) t1 = t }
+        }
+        if (!inside || t1 <= t0) { cur.push(bx, by); continue }
+        if (t0 > 0) cur.push(ax + dx * t0, ay + dy * t0)
+        if (cur.length >= 4) out.push(cur)
+        cur = t1 < 1 ? [ax + dx * t1, ay + dy * t1, bx, by] : [bx, by]
+    }
+    if (cur.length >= 4) out.push(cur)
+    return out
 }
 
 /**
@@ -449,8 +505,8 @@ export const LABEL_STYLES = ['plain', 'outline', 'border', 'clear']   // border:
 export const labelStyleOf = (p) => (LABEL_STYLES.includes(p?.labelStyle) ? p.labelStyle : 'plain')
 
 /** Is (wx, wy) on a connector's label? A click there selects the connector. */
-export function labelHit(points, label, wx, wy, width = null) {
-    const b = labelBox(points, label, width)
+export function labelHit(points, label, wx, wy, width = null, pos = null) {
+    const b = labelBox(points, label, width, pos)
     return !!b && wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h
 }
 

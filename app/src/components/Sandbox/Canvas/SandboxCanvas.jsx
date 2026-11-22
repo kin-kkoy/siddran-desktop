@@ -266,7 +266,7 @@ function SandboxCanvas({
                 for (const c of ordered) {
                     const pts = connectorPoints(c, byId)
                     // Its label counts too: clicking the words selects the link.
-                    if (pts && (connectorHitTest(pts, world.x, world.y, tol) || labelHit(pts, c.payload?.label, world.x, world.y, c.payload?.labelWidth))) return c
+                    if (pts && (connectorHitTest(pts, world.x, world.y, tol) || labelHit(pts, c.payload?.label, world.x, world.y, c.payload?.labelWidth, c.payload?.labelPos))) return c
                 }
             }
             if (hollow) return hollow

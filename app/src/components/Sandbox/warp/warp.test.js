@@ -80,3 +80,35 @@ describe('label width and looks', () => {
     expect(labelStyleOf({ labelStyle: 'border' })).toBe('border')
   })
 })
+
+describe('label positions', () => {
+  it('across a line: above it by default (resting on it), or cut into it', async () => {
+    const { labelPosOf } = await import('../connectors/geometry')
+    const pts = [0, 100, 600, 100]
+    const above = labelBox(pts, 'hello there')
+    expect(above.pos).toBe('above')
+    expect(above.y + above.h).toBeLessThanOrEqual(100)          // whole label above the line
+    const cut = labelBox(pts, 'hello there', null, 'cut')
+    expect(cut.y).toBeLessThan(100); expect(cut.y + cut.h).toBeGreaterThan(100)
+    expect(labelPosOf({ labelPos: 'along' }, false)).toBe('above')   // doesn't fit across: the default
+  })
+  it('up/down: cut by default, beside on the right (left-aligned), or turned along it', () => {
+    const pts = [100, 0, 100, 600]
+    expect(labelBox(pts, 'spawns child').pos).toBe('cut')
+    const beside = labelBox(pts, 'spawns child', null, 'beside')
+    expect(beside.x).toBeGreaterThan(100); expect(beside.align).toBe('left')
+    const along = labelBox(pts, 'spawns child', null, 'along')
+    expect(along.rotate).toBe(90); expect(along.x).toBeGreaterThan(100)
+    expect(along.h).toBe(along.tw); expect(along.w).toBe(along.th)   // turned: its length runs down the line
+    expect(labelBox(pts, 'spawns child', null, 'above').pos).toBe('cut')
+  })
+  it('a cut takes the stretch under the label out of the line', async () => {
+    const { cutPolyline } = await import('../connectors/geometry')
+    const parts = cutPolyline([0, 0, 100, 0], { x: 40, y: -5, w: 20, h: 10 }, 0)
+    expect(parts).toEqual([[0, 0, 40, 0], [60, 0, 100, 0]])
+    expect(cutPolyline([0, 0, 100, 0], { x: 40, y: 20, w: 20, h: 10 }, 0)).toEqual([[0, 0, 100, 0]])   // misses: whole
+    // An elbow: cut on its middle stretch only.
+    const elbow = cutPolyline([0, 0, 0, 50, 100, 50, 100, 100], { x: 40, y: 45, w: 20, h: 10 }, 0)
+    expect(elbow).toEqual([[0, 0, 0, 50, 40, 50], [60, 50, 100, 50, 100, 100]])
+  })
+})

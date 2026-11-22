@@ -253,10 +253,12 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
             return
         }
 
-        // A label's width: it stays centred, so the dragged side sets half of it.
+        // A label's width (its length, for one turned to run down the line):
+        // centred labels grow both ways from their middle; one beside a line
+        // grows from its left edge.
         if (d.mode === 'labelw') {
-            const w = Math.max(48, Math.round(2 * Math.abs(p.x - d.mid.x)))
-            updateItem(d.connId, { payload: { ...d.payload, labelWidth: w } })
+            const raw = d.axis === 'y' ? 2 * Math.abs(p.y - d.mid.y) : d.from != null ? p.x - d.from : 2 * Math.abs(p.x - d.mid.x)
+            updateItem(d.connId, { payload: { ...d.payload, labelWidth: Math.max(48, Math.round(raw)) } })
             return
         }
 
@@ -388,8 +390,8 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
         }, [])
     }
     // Drag a label's side handle to set how wide it wraps; double-click: automatic again.
-    const onLabelWidthDown = (conn, mid) => (e) => {
-        startGesture(e, { mode: 'labelw', connId: conn.id, payload: conn.payload || {}, mid }, [])
+    const onLabelWidthDown = (conn, mid, axis = 'x', from = null) => (e) => {
+        startGesture(e, { mode: 'labelw', connId: conn.id, payload: conn.payload || {}, mid, axis, from }, [])
     }
     const onLabelWidthReset = (conn) => (e) => {
         e.stopPropagation()
@@ -783,19 +785,27 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
                 {/* label width handles — on the label's left and right sides */}
                 {connEnds && selConnector && selConnector.payload?.label && (() => {
                     const pts = connectorPoints(selConnector, new Map((items || []).map(i => [i.id, i])))
-                    const b = pts && labelBox(pts, selConnector.payload.label, selConnector.payload.labelWidth)
+                    const b = pts && labelBox(pts, selConnector.payload.label, selConnector.payload.labelWidth, selConnector.payload.labelPos)
                     if (!b) return null
                     const mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
                     const set = !!selConnector.payload.labelWidth
-                    return ['l', 'r'].map(side => {
-                        const s = screenOf({ x: side === 'l' ? b.x : b.x + b.w, y: mid.y })
+                    // Turned to run down the line: handles at its ends (top and
+                    // bottom). Beside a line: one on its right. Else both sides.
+                    const handles = b.rotate
+                        ? [{ k: 't', at: { x: mid.x, y: b.y }, axis: 'y' }, { k: 'b', at: { x: mid.x, y: b.y + b.h }, axis: 'y' }]
+                        : b.pos === 'beside'
+                            ? [{ k: 'r', at: { x: b.x + b.w, y: mid.y }, axis: 'x', from: b.x }]
+                            : [{ k: 'l', at: { x: b.x, y: mid.y }, axis: 'x' }, { k: 'r', at: { x: b.x + b.w, y: mid.y }, axis: 'x' }]
+                    return handles.map(h => {
+                        const s = screenOf(h.at)
+                        const vert = h.axis === 'y'
                         return (
-                            <g key={`lw-${side}`} style={{ pointerEvents: 'auto', cursor: 'ew-resize' }}
-                                onPointerDown={onLabelWidthDown(selConnector, mid)}
+                            <g key={`lw-${h.k}`} style={{ pointerEvents: 'auto', cursor: vert ? 'ns-resize' : 'ew-resize' }}
+                                onPointerDown={onLabelWidthDown(selConnector, mid, h.axis, h.from ?? null)}
                                 onDoubleClick={set ? onLabelWidthReset(selConnector) : undefined}>
-                                <title>{set ? 'Drag to change the label’s width · double-click for automatic' : 'Drag to make the label wider or narrower'}</title>
-                                <rect x={s.x - 8} y={s.y - 12} width={16} height={24} fill="transparent" />
-                                <rect x={s.x - 3} y={s.y - 8} width={6} height={16} rx={2}
+                                <title>{set ? `Drag to change the label’s ${vert ? 'length' : 'width'} · double-click for automatic` : `Drag to make the label ${vert ? 'longer or shorter' : 'wider or narrower'}`}</title>
+                                <rect x={s.x - (vert ? 12 : 8)} y={s.y - (vert ? 8 : 12)} width={vert ? 24 : 16} height={vert ? 16 : 24} fill="transparent" />
+                                <rect x={s.x - (vert ? 8 : 3)} y={s.y - (vert ? 3 : 8)} width={vert ? 16 : 6} height={vert ? 6 : 16} rx={2}
                                     fill={set ? 'var(--accent-warning)' : 'var(--bg-surface)'} stroke="var(--accent-warning)" strokeWidth={1.5} />
                             </g>
                         )

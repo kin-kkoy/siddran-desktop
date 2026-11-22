@@ -2559,3 +2559,73 @@ async function runTickets3() {
     send('done', true)
 }
 if (spec.startsWith('tickets3:') && boardId) runTickets3().catch(e => send('error', `${e?.message} @ ${e?.stack}`))
+
+// ── tickets4:<boardId> — label positions (connectors/geometry.js labelBox):
+// across a line: above it (default) or cut into it; up/down: cut (default),
+// beside on the right (left-aligned), or along it (turned); a cut line stops
+// around the words whatever the look; the Position section of the menu.
+async function runTickets4() {
+    await waitFor(() => document.querySelector('#root')?.children.length)
+    await sleep(3000)
+    go(`/sandboxes/${boardId}`)
+    const stage = await waitFor(() => window.Konva?.stages?.find(s => s.container()?.isConnected))
+    await sleep(1500)
+    key('Escape')
+    key('0', { ctrlKey: true }); await sleep(600)
+    const raf = window.requestAnimationFrame
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16)
+    const store = await import('../hooks/sandboxItemsStore')
+    const live = () => store.getSnapshot(boardId)
+    const get = (id) => live().find(i => i.id === id)
+    const kc = stage.content.querySelector('canvas')
+    const rect = () => stage.container().getBoundingClientRect()
+    const toClient = (wx, wy) => ({ x: rect().left + stage.x() + wx * stage.scaleX(), y: rect().top + stage.y() + wy * stage.scaleY() })
+    const press = async (wx, wy) => {
+        const p = toClient(wx, wy)
+        kc.dispatchEvent(ptr('pointerdown', p.x, p.y)); window.dispatchEvent(ptr('pointerup', p.x, p.y)); kc.dispatchEvent(ptr('pointerup', p.x, p.y))
+        await sleep(500)
+    }
+    const z = stage.scaleX()
+    const c0 = { x: (rect().width / 2 - stage.x()) / z, y: (rect().height / 2 - stage.y()) / z }
+    const box = (x, y, text) => store.addItem(boardId, { type: 'shape', x, y, w: 160, h: 60, rotation: 0, z_index: 9000 + live().length, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text } })
+    const link = (a, b, fs, ts, label, color) => store.addItem(boardId, { type: 'connector', x: 0, y: 0, w: 0, h: 0, rotation: 0, z_index: 2000, payload: { from: { itemId: a.id, side: fs }, to: { itemId: b.id, side: ts }, routing: 'straight', head: 'arrow', stroke: color, strokeWidth: 2, label } })
+    const textOf = (s) => stage.find('Text').find(n => n.text().replace(/\n/g, ' ') === s)
+    const linesOf = (color) => stage.find('Line').filter(n => n.stroke() === color && n.strokeWidth() === 2 && !n.closed())
+    const menuPick = async (name) => {
+        document.querySelector('button[aria-label="Label style"]')?.click(); await sleep(300)
+        const rows = [...document.querySelectorAll('[role="menuitemradio"]')]
+        const names = rows.map(r => r.textContent.replace(/^abc/, ''))
+        rows.find(r => r.textContent.replace(/^abc/, '').startsWith(name))?.click(); await sleep(500)
+        return names
+    }
+    try {
+        // Across: Player → Character.
+        const A = box(c0.x - 420, c0.y - 200, 'Player'), B = box(c0.x + 180, c0.y - 200, 'Character')
+        const H = link(A, B, 'e', 'w', 'Connects for following character', '#e2ddf0')
+        // Up/down: Main ↓ Node.
+        const M = box(c0.x - 80, c0.y + 0, 'Main'), N = box(c0.x - 80, c0.y + 400, 'Node')
+        const V = link(M, N, 's', 'n', 'Spawns child', '#e2ddf1')
+        await sleep(900)
+        const lineY = A.y + 30, lineX = M.x + 80
+        const tH = () => textOf('Connects for following character'), tV = () => textOf('Spawns child')
+        const across = { pos: 'default', textBottomAboveLine: Math.round(tH().y() + tH().height()) <= lineY, pieces: linesOf('#e2ddf0').length }
+        await press(tH().x() + 8, tH().y() + tH().height() / 2)
+        const menuAcross = await menuPick('On the line, cut')
+        const cutAcross = { labelPos: get(H.id).payload.labelPos, pieces: linesOf('#e2ddf0').length, textStraddlesLine: tH().y() < lineY && tH().y() + tH().height() > lineY }
+        await menuPick('Text only')
+        const cutClear = { look: get(H.id).payload.labelStyle, pieces: linesOf('#e2ddf0').length }
+        await step('across', { across, menuAcross, cutAcross, cutClear })
+        key('Escape'); await sleep(200)
+        const updownDefault = { pieces: linesOf('#e2ddf1').length, textOnLine: tV().x() < lineX && tV().x() + tV().width() > lineX }
+        await press(lineX, tV().y() + tV().height() / 2)
+        const menuUpDown = await menuPick('Beside, on the right')
+        const beside = { labelPos: get(V.id).payload.labelPos, align: tV().align(), textRightOfLine: tV().x() > lineX, pieces: linesOf('#e2ddf1').length }
+        await menuPick('Along the line')
+        const t = tV()
+        const along = { labelPos: get(V.id).payload.labelPos, rotation: t.rotation(), rightOfLine: t.getClientRect({ relativeTo: stage }).x >= lineX,
+            handles: [...document.querySelectorAll('g')].filter(g => /label’s length|longer or shorter/.test(g.querySelector('title')?.textContent || '')).length }
+        await step('updown', { updownDefault, menuUpDown, beside, along })
+    } finally { window.requestAnimationFrame = raf }
+    send('done', true)
+}
+if (spec.startsWith('tickets4:') && boardId) runTickets4().catch(e => send('error', `${e?.message} @ ${e?.stack}`))

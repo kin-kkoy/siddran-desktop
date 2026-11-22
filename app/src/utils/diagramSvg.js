@@ -22,7 +22,7 @@
 // subtly wrong.
 
 import { renderShape, isLineKind } from '../components/Sandbox/shapes/registry'
-import { connectorPoints, labelBox, labelStyleOf, LABEL_FONT } from '../components/Sandbox/connectors/geometry'
+import { connectorPoints, labelBox, labelStyleOf, cutPolyline, LABEL_FONT, LABEL_PAD_X } from '../components/Sandbox/connectors/geometry'
 import { diagramBounds } from './diagramBlock'
 import { headGeometry, headInset, pathEnds, trimPath, taperedArrowPolygon } from '../components/Sandbox/connectors/heads'
 import { svgDashFor } from '../components/Sandbox/connectors/lineStyle'
@@ -307,22 +307,25 @@ function connectorElement(item, byId) {
   const gEnd = ends && headGeometry(head, ends.end.tip, ends.end.prev, sw)
   const gStart = ends && headGeometry(headStart, ends.start.tip, ends.start.prev, sw)
   const body = trimPath(pts, gStart ? headInset(headStart, sw) : 0, gEnd ? headInset(head, sw) : 0)
-  const points = []
-  for (let i = 0; i < body.length; i += 2) points.push(`${fmt(body[i])},${fmt(body[i + 1])}`)
+  const box = labelBox(pts, p.label, p.labelWidth || null, p.labelPos || null)
+  // A 'cut' label: the line stops around the words, as on the board.
+  const pieces = box?.pos === 'cut' ? cutPolyline(body, box, 4) : [body]
   const g = el('g')
-  g.appendChild(el('polyline', {
-    points: points.join(' '),
-    fill: 'none',
-    stroke,
-    'stroke-width': sw,
-    'stroke-linejoin': 'round',
-    'stroke-linecap': 'round',
-    'stroke-dasharray': svgDashFor(p),
-  }))
+  for (const piece of pieces) {
+    const points = []
+    for (let i = 0; i < piece.length; i += 2) points.push(`${fmt(piece[i])},${fmt(piece[i + 1])}`)
+    g.appendChild(el('polyline', {
+      points: points.join(' '),
+      fill: 'none',
+      stroke,
+      'stroke-width': sw,
+      'stroke-linejoin': 'round',
+      'stroke-linecap': 'round',
+      'stroke-dasharray': svgDashFor(p),
+    }))
+  }
   for (const hg of [gStart, gEnd]) { const h = headElement(hg, stroke, sw); if (h) g.appendChild(h) }
-  const line = g
-  const box = labelBox(pts, p.label, p.labelWidth || null)
-  if (!box) return line
+  if (!box) return g
   // Same pill as the canvas: page-coloured, so the line reads as passing behind the word.
   // The look the board gives it (labelStyleOf): a plain patch, an outlined pill, or just the words.
   const look = labelStyleOf(p)
@@ -333,13 +336,19 @@ function connectorElement(item, byId) {
     pill.style.fill = look === 'border' ? 'none' : 'var(--bg-primary, #09090f)'
     g.appendChild(pill)
   }
-  // Wrapped like the canvas (labelBox): one line per row, centred.
-  const top = box.y + box.h / 2 - ((box.lines.length - 1) * box.lineH) / 2
+  // Wrapped like the canvas (labelBox): one line per row — centred, or
+  // left-aligned beside a line; a turned label ('along') reads down the line.
+  const words = el('g', box.rotate ? { transform: `rotate(90 ${fmt(box.x + box.w)} ${fmt(box.y)})` } : {})
+  // Laid out unturned (tw × th) at the turn's pivot, or in the box as it is.
+  const ox = box.rotate ? box.x + box.w : box.x, oy = box.y
+  const top = oy + box.th / 2 - ((box.lines.length - 1) * box.lineH) / 2
+  const left = box.align === 'left'
   box.lines.forEach((line, k) => {
-    const t = el('text', { x: fmt(box.x + box.w / 2), y: fmt(top + k * box.lineH), fill: p.stroke, 'font-size': LABEL_FONT, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': 'var(--font-body, sans-serif)' })
+    const t = el('text', { x: fmt(left ? ox + LABEL_PAD_X : ox + box.tw / 2), y: fmt(top + k * box.lineH), fill: p.stroke, 'font-size': LABEL_FONT, 'text-anchor': left ? 'start' : 'middle', 'dominant-baseline': 'central', 'font-family': 'var(--font-body, sans-serif)' })
     t.textContent = line            // never innerHTML — this is note prose
-    g.appendChild(t)
+    words.appendChild(t)
   })
+  g.appendChild(words)
   return g
 }
 
