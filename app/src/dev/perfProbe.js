@@ -2614,7 +2614,15 @@ async function runTickets4() {
         const cutAcross = { labelPos: get(H.id).payload.labelPos, pieces: linesOf('#e2ddf0').length, textStraddlesLine: tH().y() < lineY && tH().y() + tH().height() > lineY }
         await menuPick('Text only')
         const cutClear = { look: get(H.id).payload.labelStyle, pieces: linesOf('#e2ddf0').length }
-        await step('across', { across, menuAcross, cutAcross, cutClear })
+        // Back to above, narrowed to wrap: the lines split around the line.
+        await menuPick('Above the line')
+        await menuPick('Background (default)')
+        const narrow = { ...get(H.id).payload, labelWidth: 100 }
+        store.updateItem(boardId, H.id, { payload: narrow }); await sleep(600)
+        const words = 'Connects for following character'.split(' ')
+        const parts = stage.find('Text').filter(n => n.text() && n.text().split('\n').join(' ').split(' ').every(w => words.includes(w)) && n.fill() === '#e2ddf0')
+            .map(n => ({ lines: n.text().split('\n').length, top: Math.round(n.y()), bottom: Math.round(n.y() + n.height()) }))
+        await step('across', { across, menuAcross, cutAcross, cutClear, split: { lineY, parts, pieces: linesOf('#e2ddf0').length, rows: (await (async () => { document.querySelector('button[aria-label="Label style"]')?.click(); await sleep(300); const r = [...document.querySelectorAll('[role="menuitemradio"]')].map(x => ({ text: x.textContent, svg: !!x.querySelector('svg') })); document.querySelector('button[aria-label="Label style"]')?.click(); await sleep(200); return r })()).slice(0, 3) } })
         key('Escape'); await sleep(200)
         const updownDefault = { pieces: linesOf('#e2ddf1').length, textOnLine: tV().x() < lineX && tV().x() + tV().width() > lineX }
         await press(lineX, tV().y() + tV().height() / 2)

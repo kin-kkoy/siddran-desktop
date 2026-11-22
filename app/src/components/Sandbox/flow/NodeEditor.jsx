@@ -434,12 +434,17 @@ function NodeEditor({ graph, onChange, selected, onSelect, byId, colors, focusRe
                     : <polyline key={k} points={pairs(h.pts)} fill="none" stroke={col} strokeWidth={L.strokeWidth} strokeLinejoin="round" strokeLinecap="round" />))}
                 {label && (
                   <g>
-                    {/* The board's default label look: a plain patch, no outline (connectors/geometry.js labelStyleOf). */}
-                    <rect x={label.x} y={label.y} width={label.w} height={label.h} rx={4} fill="var(--bg-surface)" />
-                    {label.lines.map((line, k) => (
-                      <text key={k} x={label.x + label.w / 2} y={label.y + label.h / 2 + (k - (label.lines.length - 1) / 2) * label.lineH}
-                        textAnchor="middle" dominantBaseline="central" fontSize={LABEL_FONT}
-                        fill={colors.text} style={{ fontFamily: fontCss() }}>{line}</text>
+                    {/* The board's defaults (connectors/geometry.js): a plain patch, no outline;
+                        an 'above' label split around the line is drawn as its halves. */}
+                    {(label.parts || [label]).map((q, j) => (
+                      <g key={j}>
+                        <rect x={q.x} y={q.y} width={q.w} height={q.h} rx={4} fill="var(--bg-surface)" />
+                        {q.lines.map((line, k) => (
+                          <text key={k} x={q.x + q.w / 2} y={q.y + q.h / 2 + (k - (q.lines.length - 1) / 2) * label.lineH}
+                            textAnchor="middle" dominantBaseline="central" fontSize={LABEL_FONT}
+                            fill={colors.text} style={{ fontFamily: fontCss() }}>{line}</text>
+                        ))}
+                      </g>
                     ))}
                   </g>
                 )}

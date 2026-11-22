@@ -281,21 +281,6 @@ function ContextToolbar({
                         const POS = vertical
                             ? [['cut', 'On the line, cut (default)'], ['beside', 'Beside, on the right'], ['along', 'Along the line']]
                             : [['above', 'Above the line (default)'], ['cut', 'On the line, cut']]
-                        const PosPreview = ({ v }) => (
-                            <svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true" style={{ flexShrink: 0 }}>
-                                {vertical ? (<>
-                                    {v === 'cut' ? <><line x1="15" y1="0" x2="15" y2="4" stroke="currentColor" strokeOpacity="0.6" /><line x1="15" y1="12" x2="15" y2="16" stroke="currentColor" strokeOpacity="0.6" /></>
-                                        : <line x1="9" y1="0" x2="9" y2="16" stroke="currentColor" strokeOpacity="0.6" />}
-                                    {v === 'along'
-                                        ? <text x="0" y="0" fontSize="6.5" fill="currentColor" fontFamily="sans-serif" transform="translate(13 2) rotate(90)">abc</text>
-                                        : <text x={v === 'cut' ? 15 : 12} y="10.5" textAnchor={v === 'cut' ? 'middle' : 'start'} fontSize="7.5" fill="currentColor" fontFamily="sans-serif">abc</text>}
-                                </>) : (<>
-                                    {v === 'cut' ? <><line x1="0" y1="10" x2="7" y2="10" stroke="currentColor" strokeOpacity="0.6" /><line x1="23" y1="10" x2="30" y2="10" stroke="currentColor" strokeOpacity="0.6" /></>
-                                        : <line x1="0" y1="13" x2="30" y2="13" stroke="currentColor" strokeOpacity="0.6" />}
-                                    <text x="15" y={v === 'cut' ? 12.5 : 9} textAnchor="middle" fontSize="7.5" fill="currentColor" fontFamily="sans-serif">abc</text>
-                                </>)}
-                            </svg>
-                        )
                         const head = { fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-muted)', padding: '4px 8px 2px' }
                         const Preview = ({ v }) => (
                             <svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true">
@@ -320,7 +305,7 @@ function ContextToolbar({
                                             <button key={v} role="menuitemradio" aria-checked={v === pos}
                                                 className={v === pos ? styles.warpRowActive : styles.warpRow}
                                                 onClick={() => { setPayload({ labelPos: v === (vertical ? 'cut' : 'above') ? undefined : v }); setOpenMenu(null) }}>
-                                                <PosPreview v={v} /><span>{name}</span>
+                                                <span>{name}</span>
                                             </button>
                                         ))}
                                         <div style={head}>Look</div>
@@ -328,7 +313,7 @@ function ContextToolbar({
                                             <button key={v} role="menuitemradio" aria-checked={v === look}
                                                 className={v === look ? styles.warpRowActive : styles.warpRow}
                                                 onClick={() => { setPayload({ labelStyle: v === 'plain' ? undefined : v }); setOpenMenu(null) }}>
-                                                <Preview v={v} /><span>{NAMES[v]}{v === 'plain' ? ' (default)' : ''}</span>
+                                                <span>{NAMES[v]}{v === 'plain' ? ' (default)' : ''}</span>
                                             </button>
                                         ))}
                                     </div>

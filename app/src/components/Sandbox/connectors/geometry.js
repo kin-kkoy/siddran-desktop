@@ -439,9 +439,11 @@ const BESIDE_GAP = 8  // … and a label beside an up/down line
  * The box a connector's label takes: at most as wide as its room (or the
  * width the user dragged it to, payload.labelWidth), the text wrapped to fit,
  * placed per labelPosOf. Shared by the canvas, the Diagram editor and the note
- * SVG. Returns { x, y, w, h, lines, lineH, pos, vertical, align, rotate, tw, th }:
+ * SVG. Returns { x, y, w, h, lines, lineH, pos, vertical, align, rotate, tw, th, parts? }:
  * x/y/w/h the box on the board (what's hit, and drawn behind the words); a
- * turned label ('along', rotate 90) is laid out tw × th before turning.
+ * turned label ('along', rotate 90) is laid out tw × th before turning. An
+ * 'above' label split around the line has `parts` (its boxes, each with its
+ * own lines); x/y/w/h then span them all.
  */
 export const LABEL_WIDTH_MAX = 1200
 export function labelBox(points, label, width = null, pos = null) {
@@ -461,7 +463,22 @@ export function labelBox(points, label, width = null, pos = null) {
     const tw = Math.max(24, Math.min(Math.ceil(textW) + LABEL_PAD_X * 2, Math.max(room, textW + LABEL_PAD_X * 2)))
     const th = Math.round(lines.length * lineH + LABEL_PAD_Y * 2)
     const base = { lines, lineH, pos: where, vertical: seg.vertical, tw, th, align: 'center', rotate: 0, mid }
-    if (where === 'above') return { ...base, x: mid.x - tw / 2, y: mid.y - ABOVE_GAP - th, w: tw, h: th }
+    if (where === 'above') {
+        // Split around the line (the user's call): one line sits above it; with
+        // more, the first half (the larger, if odd) above and the rest below, so
+        // the line runs between them and never through the words. Each half is
+        // its own box (`parts`), so a background or outline never covers the line.
+        const k = Math.ceil(lines.length / 2)
+        const half = (ls, top) => {
+            const w = Math.max(24, Math.min(Math.ceil(Math.max(...ls.map(labelTextW))) + LABEL_PAD_X * 2, Math.max(room, tw)))
+            const h = Math.round(ls.length * lineH + LABEL_PAD_Y * 2)
+            return { x: mid.x - w / 2, y: top ? mid.y - ABOVE_GAP - h : mid.y + ABOVE_GAP, w, h, lines: ls }
+        }
+        const parts = [half(lines.slice(0, k), true), ...(lines.length > k ? [half(lines.slice(k), false)] : [])]
+        const x = Math.min(...parts.map(q => q.x)), y = parts[0].y
+        const w = Math.max(...parts.map(q => q.w)), bottom = parts[parts.length - 1].y + parts[parts.length - 1].h
+        return { ...base, parts, x, y, w, h: bottom - y }
+    }
     if (where === 'beside') return { ...base, align: 'left', x: mid.x + BESIDE_GAP, y: mid.y - th / 2, w: tw, h: th }
     if (where === 'along') return { ...base, rotate: 90, x: mid.x + BESIDE_GAP / 2, y: mid.y - tw / 2, w: th, h: tw }
     return { ...base, x: mid.x - tw / 2, y: mid.y - th / 2, w: tw, h: th }   // cut

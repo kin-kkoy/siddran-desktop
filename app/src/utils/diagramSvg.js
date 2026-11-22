@@ -329,6 +329,18 @@ function connectorElement(item, byId) {
   // Same pill as the canvas: page-coloured, so the line reads as passing behind the word.
   // The look the board gives it (labelStyleOf): a plain patch, an outlined pill, or just the words.
   const look = labelStyleOf(p)
+  // Split around the line ('above' with 2+ lines): each half drawn as its own label.
+  if (box.parts) {
+    for (const q of box.parts) drawLabel(g, { ...q, tw: q.w, th: q.h, lineH: box.lineH, align: 'center', rotate: 0 }, look, p.stroke)
+    return g
+  }
+  drawLabel(g, box, look, p.stroke)
+  return g
+}
+
+// One label box: its look behind, its words on top (see the board's ConnectorLayer).
+function drawLabel(g, box, look, strokeColor) {
+  const p = { stroke: strokeColor }
   if (look !== 'clear') {
     const pill = el('rect', look === 'plain'
       ? { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: 4 }
@@ -349,7 +361,6 @@ function connectorElement(item, byId) {
     words.appendChild(t)
   })
   g.appendChild(words)
-  return g
 }
 
 /**

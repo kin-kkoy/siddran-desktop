@@ -112,3 +112,21 @@ describe('label positions', () => {
     expect(elbow).toEqual([[0, 0, 0, 50, 40, 50], [60, 50, 100, 50, 100, 100]])
   })
 })
+
+describe('labels above a line split around it', () => {
+  const pts = [0, 100, 800, 100]
+  const split = (b) => b.parts.map(q => q.lines.length)
+  it('one line sits above; two go one above, one below; three: two above, one below; four: two and two', () => {
+    expect(split(labelBox(pts, 'one'))).toEqual([1])
+    expect(split(labelBox(pts, 'one\ntwo'))).toEqual([1, 1])
+    expect(split(labelBox(pts, 'one\ntwo\nthree'))).toEqual([2, 1])
+    expect(split(labelBox(pts, 'a\nb\nc\nd'))).toEqual([2, 2])
+  })
+  it('the line runs between the halves, never through them', () => {
+    const b = labelBox(pts, 'one\ntwo\nthree')
+    const [top, bottom] = b.parts
+    expect(top.y + top.h).toBeLessThanOrEqual(100)
+    expect(bottom.y).toBeGreaterThanOrEqual(100)
+    expect(b.y).toBe(top.y); expect(b.y + b.h).toBe(bottom.y + bottom.h)   // the whole box spans both (clicks, handles)
+  })
+})

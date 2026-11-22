@@ -44,6 +44,13 @@ function Head({ g, stroke, strokeWidth, bg }) {
 // reads down the line.
 function Label({ box, look, stroke, bg }) {
     if (!box) return null
+    // Split around the line ('above' with 2+ lines): each half in its own box.
+    if (box.parts) {
+        return <>{box.parts.map((q, k) => (
+            <Label key={k} look={look} stroke={stroke} bg={bg}
+                box={{ ...q, tw: q.w, th: q.h, lineH: box.lineH, align: 'center', rotate: 0 }} />
+        ))}</>
+    }
     const tx = box.rotate ? box.x + box.w : box.x, ty = box.y
     return (
         <Group listening={false}>
