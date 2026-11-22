@@ -282,21 +282,12 @@ function ContextToolbar({
                             ? [['cut', 'On the line, cut (default)'], ['beside', 'Beside, on the right'], ['along', 'Along the line']]
                             : [['above', 'Above the line (default)'], ['cut', 'On the line, cut']]
                         const head = { fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-muted)', padding: '4px 8px 2px' }
-                        const Preview = ({ v }) => (
-                            <svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true">
-                                <line x1="0" y1="8" x2="30" y2="8" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
-                                {v !== 'clear' && <rect x="5" y="2" width="20" height="12" rx={v === 'plain' ? 2 : 6}
-                                    fill={v === 'plain' || v === 'outline' ? 'var(--bg-primary)' : 'none'}
-                                    stroke={v === 'plain' ? 'none' : 'currentColor'} strokeWidth="1.2" />}
-                                <text x="15" y="11" textAnchor="middle" fontSize="7.5" fill="currentColor" fontFamily="sans-serif">abc</text>
-                            </svg>
-                        )
                         return (
                             <span className={styles.menuWrap} style={{ width: 'auto' }}>
                                 <button className={styles.btn} style={{ width: 'auto', padding: '0 6px', gap: 2 }} disabled={!cp.label}
                                     onClick={() => setOpenMenu(isOpen ? null : 'labelstyle')} aria-expanded={isOpen}
                                     title={cp.label ? `Label style: ${NAMES[look]}` : 'Label style — give the arrow a label first'} aria-label="Label style">
-                                    <Preview v={look} /><span style={{ fontSize: 9, opacity: 0.7 }}>▾</span>
+                                    <span style={{ fontSize: 12 }}>Style</span><span style={{ fontSize: 9, opacity: 0.7 }}>▾</span>
                                 </button>
                                 {isOpen && (
                                     <div className={styles.menu} role="menu" style={{ padding: 4, minWidth: 200 }}>

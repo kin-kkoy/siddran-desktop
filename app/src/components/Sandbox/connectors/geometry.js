@@ -432,7 +432,8 @@ export function labelPosOf(p, vertical) {
     return LABEL_POS_ACROSS.includes(v) ? v : 'above'
 }
 
-const ABOVE_GAP = 4   // world px between the line and a label resting on it
+const ABOVE_GAP = 1   // world px between the line and a label resting on it (the user: closer)
+const ABOVE_PAD_Y = 2 // … and a snug box: the words sit just off the line
 const BESIDE_GAP = 8  // … and a label beside an up/down line
 
 /**
@@ -471,7 +472,7 @@ export function labelBox(points, label, width = null, pos = null) {
         const k = Math.ceil(lines.length / 2)
         const half = (ls, top) => {
             const w = Math.max(24, Math.min(Math.ceil(Math.max(...ls.map(labelTextW))) + LABEL_PAD_X * 2, Math.max(room, tw)))
-            const h = Math.round(ls.length * lineH + LABEL_PAD_Y * 2)
+            const h = Math.round(ls.length * lineH + ABOVE_PAD_Y * 2)
             return { x: mid.x - w / 2, y: top ? mid.y - ABOVE_GAP - h : mid.y + ABOVE_GAP, w, h, lines: ls }
         }
         const parts = [half(lines.slice(0, k), true), ...(lines.length > k ? [half(lines.slice(k), false)] : [])]
