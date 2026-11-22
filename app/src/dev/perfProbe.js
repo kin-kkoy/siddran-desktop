@@ -2473,23 +2473,89 @@ async function runTickets2() {
         await step('warp-menu', { escCancels, openBefore, openAfterReselect: !!document.querySelector('button[class*="warpRow"]'),
             icon: warpBtn()?.querySelector('svg')?.innerHTML.slice(0, 40) })
 
-        // (3) Label looks.
-        key('Escape'); await sleep(200)
-        const A = store.addItem(boardId, { type: 'shape', x: c0.x - 400, y: c0.y + 150, w: 160, h: 60, rotation: 0, z_index: 7001, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text: 'Player' } })
-        const B = store.addItem(boardId, { type: 'shape', x: c0.x + 60, y: c0.y + 150, w: 160, h: 60, rotation: 0, z_index: 7002, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text: 'Character' } })
-        const Lk = store.addItem(boardId, { type: 'connector', x: 0, y: 0, w: 0, h: 0, rotation: 0, z_index: 2000, payload: { from: { itemId: A.id, side: 'e' }, to: { itemId: B.id, side: 'w' }, routing: 'straight', head: 'arrow', stroke: '#e2ddf5', strokeWidth: 2, label: 'Connects for following character' } })
-        await sleep(800)
-        const labelText = () => stage.find('Text').find(n => n.text().replace(/\n/g, ' ') === 'Connects for following character')
-        const pillOf = () => { const t = labelText(); return t?.getParent().getChildren().find(c => c.getClassName() === 'Rect') }
-        const looks = [{ style: get(Lk.id).payload.labelStyle ?? 'unset', rect: !!pillOf(), stroke: pillOf()?.stroke() ?? null }]
-        await press(labelText().x() + 6, labelText().y() + labelText().height() / 2)
-        const lookBtn = () => document.querySelector('button[aria-label="Label look"]')
-        for (let i = 0; i < 3; i++) {
-            lookBtn()?.click(); await sleep(400)
-            looks.push({ style: get(Lk.id).payload.labelStyle ?? 'unset', rect: !!pillOf(), stroke: pillOf()?.stroke() ?? null, title: lookBtn()?.title })
-        }
-        await step('label-looks', { looks })
+        // (Label looks: replaced by the Label style menu — see tickets3.)
     } finally { window.requestAnimationFrame = raf }
     send('done', true)
 }
 if (spec.startsWith('tickets2:') && boardId) runTickets2().catch(e => send('error', `${e?.message} @ ${e?.stack}`))
+
+// ── tickets3:<boardId> — the third pass: the warp badge flies (and hides while
+// its item is selected); a label's side handle sets its width (it re-wraps),
+// double-click goes back to automatic; the Label style menu's four looks.
+async function runTickets3() {
+    await waitFor(() => document.querySelector('#root')?.children.length)
+    await sleep(3000)
+    go(`/sandboxes/${boardId}`)
+    const stage = await waitFor(() => window.Konva?.stages?.find(s => s.container()?.isConnected))
+    await sleep(1500)
+    key('Escape')
+    key('0', { ctrlKey: true }); await sleep(600)
+    const raf = window.requestAnimationFrame
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16)
+    const store = await import('../hooks/sandboxItemsStore')
+    const live = () => store.getSnapshot(boardId)
+    const get = (id) => live().find(i => i.id === id)
+    const kc = stage.content.querySelector('canvas')
+    const rect = () => stage.container().getBoundingClientRect()
+    const toClient = (wx, wy) => ({ x: rect().left + stage.x() + wx * stage.scaleX(), y: rect().top + stage.y() + wy * stage.scaleY() })
+    const press = async (wx, wy, opts = {}) => {
+        const p = toClient(wx, wy)
+        kc.dispatchEvent(ptr('pointerdown', p.x, p.y, opts)); window.dispatchEvent(ptr('pointerup', p.x, p.y, opts)); kc.dispatchEvent(ptr('pointerup', p.x, p.y, opts))
+        await sleep(500)
+    }
+    const z = stage.scaleX()
+    const c0 = { x: (rect().width / 2 - stage.x()) / z, y: (rect().height / 2 - stage.y()) / z }
+    try {
+        // (1) The badge.
+        const F = store.addItem(boardId, { type: 'shape', x: c0.x + 3000, y: c0.y + 1500, w: 800, h: 500, rotation: 0, z_index: -50, payload: { kind: 'frame', title: 'Badge probe frame', fill: 'rgba(128,128,150,0.10)', stroke: 'rgba(160,160,190,0.35)', strokeWidth: 1 } })
+        const W = store.addItem(boardId, { type: 'shape', x: c0.x - 60, y: c0.y - 250, w: 140, h: 60, rotation: 0, z_index: 8000, payload: { kind: 'roundedRect', fill: '#334', stroke: '#99a', strokeWidth: 2, text: 'Click me', warpTo: F.id } })
+        await sleep(800)
+        const badge = () => document.querySelector(`[data-warp-badge="${W.id}"]`)
+        await press(W.x + 70, W.y + 30)
+        const whileSelected = { badge: !!badge(), ring: document.querySelectorAll('[data-warp-marks] rect').length }
+        key('Escape'); await sleep(400)
+        const badgeBack = !!badge()
+        const v0 = { x: stage.x(), y: stage.y() }
+        badge()?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); await sleep(800)
+        const fc = toClient(F.x + F.w / 2, F.y + F.h / 2), rc = rect()
+        await step('badge', { whileSelected, badgeBack, moved: Math.round(Math.hypot(stage.x() - v0.x, stage.y() - v0.y)),
+            frameCentreOffView: [Math.round(fc.x - (rc.left + rc.width / 2)), Math.round(fc.y - (rc.top + rc.height / 2))], selected: !!document.querySelector('button[aria-label="Warp to"]') })
+        key('0', { ctrlKey: true }); await sleep(600)
+
+        // (2) A label's width.
+        const A = store.addItem(boardId, { type: 'shape', x: c0.x - 400, y: c0.y + 150, w: 160, h: 60, rotation: 0, z_index: 8001, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text: 'Player' } })
+        const B = store.addItem(boardId, { type: 'shape', x: c0.x + 160, y: c0.y + 150, w: 160, h: 60, rotation: 0, z_index: 8002, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text: 'Character' } })
+        const L = store.addItem(boardId, { type: 'connector', x: 0, y: 0, w: 0, h: 0, rotation: 0, z_index: 2000, payload: { from: { itemId: A.id, side: 'e' }, to: { itemId: B.id, side: 'w' }, routing: 'straight', head: 'arrow', stroke: '#e2ddf5', strokeWidth: 2, label: 'Connects for following character' } })
+        await sleep(800)
+        const labelText = () => stage.find('Text').find(n => n.text().replace(/\n/g, ' ') === 'Connects for following character')
+        const lines = () => labelText()?.text().split('\n').length
+        const t0 = labelText()
+        await press(t0.x() + 6, t0.y() + t0.height() / 2)
+        const handles = [...document.querySelectorAll('g')].filter(g => g.querySelector('title')?.textContent.includes('label’s width') || g.querySelector('title')?.textContent.includes('label wider'))
+        const right = handles.map(g => g.querySelector('rect')).reduce((a, r) => (!a || r.getBoundingClientRect().x > a.getBoundingClientRect().x ? r : a), null)
+        const hr = right.getBoundingClientRect(), h0 = { x: hr.left + hr.width / 2, y: hr.top + hr.height / 2 }
+        const before = { lines: lines(), w: Math.round(t0.width()) }
+        const dx = -(t0.width() / 2 - 50) * stage.scaleX()          // to ~100 wide
+        right.parentElement.dispatchEvent(ptr('pointerdown', h0.x, h0.y))
+        for (let i = 1; i <= 8; i++) { await sleep(30); window.dispatchEvent(ptr('pointermove', h0.x + dx * i / 8, h0.y)) }
+        window.dispatchEvent(ptr('pointerup', h0.x + dx, h0.y)); await sleep(600)
+        const after = { lines: lines(), w: Math.round(labelText().width()), labelWidth: get(L.id).payload.labelWidth }
+        const handle2 = [...document.querySelectorAll('g')].find(g => g.querySelector('title')?.textContent.includes('double-click for automatic'))
+        handle2?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await sleep(600)
+        await step('label-width', { handles: handles.length, before, after, resetToAuto: get(L.id).payload.labelWidth === undefined, linesAfterReset: lines() })
+
+        // (3) The Label style menu.
+        const styleBtn = () => document.querySelector('button[aria-label="Label style"]')
+        const pillOf = () => labelText()?.getParent().getChildren().find(c => c.getClassName() === 'Rect')
+        const looks = []
+        for (const name of ['Outline only', 'Background + outline', 'Text only', 'Background']) {
+            styleBtn()?.click(); await sleep(300)
+            ;[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.replace(/^abc/, '').startsWith(name))?.click(); await sleep(400)
+            const r = pillOf()
+            looks.push({ name, style: get(L.id).payload.labelStyle ?? 'unset', rect: !!r, fill: r ? (r.fill() ? 'yes' : 'none') : null, stroke: r ? (r.stroke() ? 'yes' : 'none') : null, menuClosed: !document.querySelector('[role="menuitemradio"]') })
+        }
+        await step('label-style', { btnTitle: styleBtn()?.title, looks })
+    } finally { window.requestAnimationFrame = raf }
+    send('done', true)
+}
+if (spec.startsWith('tickets3:') && boardId) runTickets3().catch(e => send('error', `${e?.message} @ ${e?.stack}`))

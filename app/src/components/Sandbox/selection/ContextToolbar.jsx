@@ -269,22 +269,40 @@ function ContextToolbar({
                         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }}
                         onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== (cp.label || '')) setPayload({ label: v }) }}
                     />
-                    {/* The label's look: plain patch (default) → outlined pill → just the words. Dimmed with no label. */}
+                    <div className={styles.sep} />
+                    {/* The label's style: a menu of its four looks (connectors/geometry.js labelStyleOf). Dimmed with no label. */}
                     {(() => {
                         const look = labelStyleOf(cp)
-                        const next = LABEL_STYLES[(LABEL_STYLES.indexOf(look) + 1) % LABEL_STYLES.length]
-                        const say = { plain: 'plain background, no outline', outline: 'background with an outline', clear: 'just the text, no background' }
+                        const isOpen = openMenu === 'labelstyle'
+                        const NAMES = { plain: 'Background', outline: 'Background + outline', border: 'Outline only', clear: 'Text only' }
+                        const Preview = ({ v }) => (
+                            <svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true">
+                                <line x1="0" y1="8" x2="30" y2="8" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
+                                {v !== 'clear' && <rect x="5" y="2" width="20" height="12" rx={v === 'plain' ? 2 : 6}
+                                    fill={v === 'plain' || v === 'outline' ? 'var(--bg-primary)' : 'none'}
+                                    stroke={v === 'plain' ? 'none' : 'currentColor'} strokeWidth="1.2" />}
+                                <text x="15" y="11" textAnchor="middle" fontSize="7.5" fill="currentColor" fontFamily="sans-serif">abc</text>
+                            </svg>
+                        )
                         return (
-                            <button className={look !== 'plain' ? styles.btnActive : styles.btn} disabled={!cp.label}
-                                onClick={() => setPayload({ labelStyle: next === 'plain' ? undefined : next })}
-                                title={cp.label ? `Label look: ${say[look]} — click for ${say[next]}` : 'Label look — give the arrow a label first'}
-                                aria-label="Label look">
-                                <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
-                                    {look !== 'clear' && <rect x="1" y="2" width="16" height="10" rx={look === 'outline' ? 5 : 2}
-                                        fill={look === 'outline' ? 'none' : 'currentColor'} fillOpacity={0.25} stroke={look === 'outline' ? 'currentColor' : 'none'} strokeWidth="1.2" />}
-                                    <text x="9" y="10.5" textAnchor="middle" fontSize="9" fill="currentColor" fontFamily="sans-serif">Aa</text>
-                                </svg>
-                            </button>
+                            <span className={styles.menuWrap} style={{ width: 'auto' }}>
+                                <button className={styles.btn} style={{ width: 'auto', padding: '0 6px', gap: 2 }} disabled={!cp.label}
+                                    onClick={() => setOpenMenu(isOpen ? null : 'labelstyle')} aria-expanded={isOpen}
+                                    title={cp.label ? `Label style: ${NAMES[look]}` : 'Label style — give the arrow a label first'} aria-label="Label style">
+                                    <Preview v={look} /><span style={{ fontSize: 9, opacity: 0.7 }}>▾</span>
+                                </button>
+                                {isOpen && (
+                                    <div className={styles.menu} role="menu" style={{ padding: 4, minWidth: 190 }}>
+                                        {LABEL_STYLES.map(v => (
+                                            <button key={v} role="menuitemradio" aria-checked={v === look}
+                                                className={v === look ? styles.warpRowActive : styles.warpRow}
+                                                onClick={() => { setPayload({ labelStyle: v === 'plain' ? undefined : v }); setOpenMenu(null) }}>
+                                                <Preview v={v} /><span>{NAMES[v]}{v === 'plain' ? ' (default)' : ''}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </span>
                         )
                     })()}
                     <div className={styles.sep} />

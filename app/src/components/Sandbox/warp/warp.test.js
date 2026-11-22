@@ -65,3 +65,18 @@ describe('sticky notes', () => {
     expect(onStickyStrip({ x: 50, y: 120 }, 192, 192, 'Sprint goals')).toBe(false)
   })
 })
+
+describe('label width and looks', () => {
+  it('a dragged width wraps the label to it, past the automatic room', async () => {
+    const { labelStyleOf, LABEL_STYLES } = await import('../connectors/geometry')
+    const pts = [0, 0, 600, 0]
+    const auto = labelBox(pts, 'Connects for following character')
+    const narrow = labelBox(pts, 'Connects for following character', 120)
+    expect(narrow.lines.length).toBeGreaterThan(auto.lines.length)
+    expect(narrow.w).toBeLessThanOrEqual(120)          // every word fits: never wider than dragged
+    expect(labelBox(pts, 'x', 5).w).toBeGreaterThanOrEqual(24)          // never thinner than the minimum
+    expect(LABEL_STYLES).toEqual(['plain', 'outline', 'border', 'clear'])
+    expect(labelStyleOf({})).toBe('plain')
+    expect(labelStyleOf({ labelStyle: 'border' })).toBe('border')
+  })
+})

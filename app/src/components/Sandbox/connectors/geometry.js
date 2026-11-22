@@ -421,13 +421,19 @@ function labelRoom(points, mid) {
  * Shared by the canvas, the Diagram editor and the note SVG so all three draw
  * it the same. Returns { x, y, w, h, lines, lineH } or null.
  */
-export function labelBox(points, label) {
+export const LABEL_WIDTH_MAX = 1200
+export function labelBox(points, label, width = null) {
     const mid = connectorMidpoint(points)
     if (!mid || !label || !String(label).trim()) return null
-    const room = Math.max(LABEL_MIN_W, Math.min(LABEL_MAX_W, labelRoom(points, mid)))
+    // `width` (payload.labelWidth): the user dragged the label to this width —
+    // it wraps to that instead of the automatic room.
+    const room = width > 0
+        ? Math.max(LABEL_MIN_W, Math.min(LABEL_WIDTH_MAX, width))
+        : Math.max(LABEL_MIN_W, Math.min(LABEL_MAX_W, labelRoom(points, mid)))
     const { lines, w: textW } = wrapLabel(label, room - LABEL_PAD_X * 2)
     const lineH = LABEL_FONT * LABEL_LINE
-    const w = Math.max(24, Math.ceil(textW) + LABEL_PAD_X * 2)
+    // Never wider than its room — unless one word alone is longer than that.
+    const w = Math.max(24, Math.min(Math.ceil(textW) + LABEL_PAD_X * 2, Math.max(room, textW + LABEL_PAD_X * 2)))
     const h = Math.round(lines.length * lineH + LABEL_PAD_Y * 2)
     return { x: mid.x - w / 2, y: mid.y - h / 2, w, h, lines, lineH }
 }
@@ -436,14 +442,15 @@ export function labelBox(points, label) {
  * How a label looks (payload.labelStyle, the user's call 2026-11-23 — the
  * outlined pill read as a node of its own): 'plain' (absent: a patch of board
  * colour behind the words so the line passes behind them, no outline),
- * 'outline' (that patch with a rounded outline) or 'clear' (just the words).
+ * 'outline' (that patch with a rounded outline), 'border' (the outline with no
+ * background — the line shows through) or 'clear' (just the words).
  */
-export const LABEL_STYLES = ['plain', 'outline', 'clear']
+export const LABEL_STYLES = ['plain', 'outline', 'border', 'clear']   // border: an outline, no background
 export const labelStyleOf = (p) => (LABEL_STYLES.includes(p?.labelStyle) ? p.labelStyle : 'plain')
 
 /** Is (wx, wy) on a connector's label? A click there selects the connector. */
-export function labelHit(points, label, wx, wy) {
-    const b = labelBox(points, label)
+export function labelHit(points, label, wx, wy, width = null) {
+    const b = labelBox(points, label, width)
     return !!b && wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h
 }
 

@@ -8,7 +8,7 @@ import { computeSnapTo, unionAABB, snapTargets, snapEdgeHit, inView } from './sn
 import { snapScope } from './snapScope'
 import WarpMarks from '../warp/WarpMarks'
 import { itemHitTest } from './hitTest'
-import { facingSide, connectorPoints, connectorMidpoint, SIDES } from '../connectors/geometry'
+import { facingSide, connectorPoints, connectorMidpoint, labelBox, SIDES } from '../connectors/geometry'
 import { isFrame, frameTitleRect } from '../frames/frames'
 import { isFormat } from '../formats/formats'
 import { attachedItems, legacyRiders, isContainer } from './attach'
@@ -62,7 +62,7 @@ const HANDLES = {
 
 const clampScale = (s) => (Math.abs(s) < 0.05 ? (s < 0 ? -0.05 : 0.05) : s)
 
-function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTransaction, endTransaction, onCreateConnector, onQuickAdd, onQuickAddAt, onMoveEnd, onFrameGesture }) {
+function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTransaction, endTransaction, onCreateConnector, onQuickAdd, onQuickAddAt, onMoveEnd, onFrameGesture, onWarp }) {
     const rootRef = useRef(null)
     const hintRef = useRef(null)   // the new-arrow hint (placeHint)
     const dragRef = useRef(null)
@@ -253,6 +253,13 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
             return
         }
 
+        // A label's width: it stays centred, so the dragged side sets half of it.
+        if (d.mode === 'labelw') {
+            const w = Math.max(48, Math.round(2 * Math.abs(p.x - d.mid.x)))
+            updateItem(d.connId, { payload: { ...d.payload, labelWidth: w } })
+            return
+        }
+
         if (d.mode === 'move') {
             let dx = p.x - d.startWorld.x
             let dy = p.y - d.startWorld.y
@@ -379,6 +386,15 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
             mode: 'bend', connId: conn.id, payload: conn.payload || {},
             mid: { x: (ends.from.x + ends.to.x) / 2, y: (ends.from.y + ends.to.y) / 2 },
         }, [])
+    }
+    // Drag a label's side handle to set how wide it wraps; double-click: automatic again.
+    const onLabelWidthDown = (conn, mid) => (e) => {
+        startGesture(e, { mode: 'labelw', connId: conn.id, payload: conn.payload || {}, mid }, [])
+    }
+    const onLabelWidthReset = (conn) => (e) => {
+        e.stopPropagation()
+        const { labelWidth: _w, ...rest } = conn.payload || {}
+        beginTransaction(); updateItem(conn.id, { payload: rest }); endTransaction()
     }
     const onBendReset = (conn) => (e) => {
         e.stopPropagation()
@@ -764,6 +780,28 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
                     )
                 })}
 
+                {/* label width handles — on the label's left and right sides */}
+                {connEnds && selConnector && selConnector.payload?.label && (() => {
+                    const pts = connectorPoints(selConnector, new Map((items || []).map(i => [i.id, i])))
+                    const b = pts && labelBox(pts, selConnector.payload.label, selConnector.payload.labelWidth)
+                    if (!b) return null
+                    const mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+                    const set = !!selConnector.payload.labelWidth
+                    return ['l', 'r'].map(side => {
+                        const s = screenOf({ x: side === 'l' ? b.x : b.x + b.w, y: mid.y })
+                        return (
+                            <g key={`lw-${side}`} style={{ pointerEvents: 'auto', cursor: 'ew-resize' }}
+                                onPointerDown={onLabelWidthDown(selConnector, mid)}
+                                onDoubleClick={set ? onLabelWidthReset(selConnector) : undefined}>
+                                <title>{set ? 'Drag to change the label’s width · double-click for automatic' : 'Drag to make the label wider or narrower'}</title>
+                                <rect x={s.x - 8} y={s.y - 12} width={16} height={24} fill="transparent" />
+                                <rect x={s.x - 3} y={s.y - 8} width={6} height={16} rx={2}
+                                    fill={set ? 'var(--accent-warning)' : 'var(--bg-surface)'} stroke="var(--accent-warning)" strokeWidth={1.5} />
+                            </g>
+                        )
+                    })
+                })()}
+
                 {/* bend handle — the middle of the selected arrow; drag to bend,
                     double-click to straighten back to the automatic route */}
                 {connEnds && selConnector && (() => {
@@ -798,7 +836,8 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
                 )}
 
                 {/* what warps somewhere: a dashed violet ring and a badge (warp/WarpMarks.jsx) */}
-                <WarpMarks items={items || []} screenOf={screenOf} zoom={viewport.zoom} view={{ w: window.innerWidth, h: window.innerHeight }} />
+                <WarpMarks items={items || []} screenOf={screenOf} zoom={viewport.zoom} view={{ w: window.innerWidth, h: window.innerHeight }}
+                    selectedIds={canvas.selectedIds} onWarp={gesturing ? null : onWarp} />
 
                 {/* snap guides — dashed lines through the matched edge/centre */}
                 {/* (inside a scoped frame they run edge to edge of the frame only) */}

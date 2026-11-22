@@ -1298,6 +1298,7 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
                     selectionOverlay={presenting ? null :
                         <SelectionOverlay
                             canvas={canvas}
+                            onWarp={warpFrom}
                             selectedItems={selectedItems}
                             items={items}
                             updateItem={act.updateItem}

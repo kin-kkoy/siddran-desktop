@@ -321,16 +321,16 @@ function connectorElement(item, byId) {
   }))
   for (const hg of [gStart, gEnd]) { const h = headElement(hg, stroke, sw); if (h) g.appendChild(h) }
   const line = g
-  const box = labelBox(pts, p.label)
+  const box = labelBox(pts, p.label, p.labelWidth || null)
   if (!box) return line
   // Same pill as the canvas: page-coloured, so the line reads as passing behind the word.
   // The look the board gives it (labelStyleOf): a plain patch, an outlined pill, or just the words.
   const look = labelStyleOf(p)
   if (look !== 'clear') {
-    const pill = el('rect', look === 'outline'
-      ? { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: Math.min(box.h / 2, 11), stroke: p.stroke, 'stroke-width': 1 }
-      : { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: 4 })
-    pill.style.fill = 'var(--bg-primary, #09090f)'
+    const pill = el('rect', look === 'plain'
+      ? { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: 4 }
+      : { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: Math.min(box.h / 2, 11), stroke: p.stroke, 'stroke-width': 1 })
+    pill.style.fill = look === 'border' ? 'none' : 'var(--bg-primary, #09090f)'
     g.appendChild(pill)
   }
   // Wrapped like the canvas (labelBox): one line per row, centred.
