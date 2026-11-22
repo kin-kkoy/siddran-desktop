@@ -1,6 +1,6 @@
 import { Layer, Line, Rect, Text, Group, Circle } from 'react-konva'
 import { memo } from 'react'
-import { connectorPoints, labelBox, LABEL_FONT, LABEL_LINE, LABEL_FONT_FAMILY } from '../connectors/geometry'
+import { connectorPoints, labelBox, labelStyleOf, LABEL_FONT, LABEL_LINE, LABEL_FONT_FAMILY } from '../connectors/geometry'
 import { headGeometry, headInset, pathEnds, trimPath, taperedArrowPolygon } from '../connectors/heads'
 import { dashFor } from '../connectors/lineStyle'
 
@@ -39,7 +39,7 @@ function Head({ g, stroke, strokeWidth, bg }) {
     )
 }
 
-const CommittedConnector = memo(function CommittedConnector({ pts, stroke, strokeWidth, head, headStart, selected, label, lineStyle, dash, bg, tapered }) {
+const CommittedConnector = memo(function CommittedConnector({ pts, stroke, strokeWidth, head, headStart, selected, label, labelStyle = 'plain', lineStyle, dash, bg, tapered }) {
     const points = pts.split(',').map(Number)
     const box = labelBox(points, label)
     // Tapered body: one filled arrow from the first point to the last (its own
@@ -54,8 +54,8 @@ const CommittedConnector = memo(function CommittedConnector({ pts, stroke, strok
                 <Line points={taper} closed fill={stroke} stroke={stroke} strokeWidth={1.5} lineJoin="round" listening={false} perfectDrawEnabled={false} />
                 {box && (
                     <Group listening={false}>
-                        <Rect x={box.x} y={box.y} width={box.w} height={box.h} cornerRadius={Math.min(box.h / 2, 11)}
-                            fill={bg} stroke={stroke} strokeWidth={1} opacity={0.95} perfectDrawEnabled={false} />
+                        {labelStyle !== 'clear' && <Rect x={box.x} y={box.y} width={box.w} height={box.h} cornerRadius={labelStyle === 'outline' ? Math.min(box.h / 2, 11) : 4}
+                            fill={bg} stroke={labelStyle === 'outline' ? stroke : undefined} strokeWidth={labelStyle === 'outline' ? 1 : 0} opacity={0.95} perfectDrawEnabled={false} />}
                         <Text x={box.x} y={box.y} width={box.w} height={box.h} text={box.lines.join('\n')} wrap="none" lineHeight={LABEL_LINE}
                             align="center" verticalAlign="middle" fontSize={LABEL_FONT} fontFamily={LABEL_FONT_FAMILY} fill={stroke} perfectDrawEnabled={false} />
                     </Group>
@@ -91,8 +91,8 @@ const CommittedConnector = memo(function CommittedConnector({ pts, stroke, strok
             <Head g={gEnd} stroke={stroke} strokeWidth={strokeWidth} bg={bg} />
             {box && (
                 <Group listening={false}>
-                    <Rect x={box.x} y={box.y} width={box.w} height={box.h} cornerRadius={Math.min(box.h / 2, 11)}
-                        fill={bg} stroke={stroke} strokeWidth={1} opacity={0.95} perfectDrawEnabled={false} />
+                    {labelStyle !== 'clear' && <Rect x={box.x} y={box.y} width={box.w} height={box.h} cornerRadius={labelStyle === 'outline' ? Math.min(box.h / 2, 11) : 4}
+                        fill={bg} stroke={labelStyle === 'outline' ? stroke : undefined} strokeWidth={labelStyle === 'outline' ? 1 : 0} opacity={0.95} perfectDrawEnabled={false} />}
                     <Text x={box.x} y={box.y} width={box.w} height={box.h} text={box.lines.join('\n')} wrap="none" lineHeight={LABEL_LINE}
                         align="center" verticalAlign="middle" fontSize={LABEL_FONT} fontFamily={LABEL_FONT_FAMILY} fill={stroke} perfectDrawEnabled={false} />
                 </Group>
@@ -119,6 +119,7 @@ const ConnectorLayer = memo(function ConnectorLayer({ connectorItems, byId, sele
                         headStart={p.headStart || 'none'}
                         selected={selectedIds.has(conn.id)}
                         label={typeof p.label === 'string' ? p.label : ''}
+                        labelStyle={labelStyleOf(p)}
                         lineStyle={p.lineStyle}
                         tapered={p.body === 'tapered'}
                         dash={!!p.dash}

@@ -432,6 +432,15 @@ export function labelBox(points, label) {
     return { x: mid.x - w / 2, y: mid.y - h / 2, w, h, lines, lineH }
 }
 
+/**
+ * How a label looks (payload.labelStyle, the user's call 2026-11-23 — the
+ * outlined pill read as a node of its own): 'plain' (absent: a patch of board
+ * colour behind the words so the line passes behind them, no outline),
+ * 'outline' (that patch with a rounded outline) or 'clear' (just the words).
+ */
+export const LABEL_STYLES = ['plain', 'outline', 'clear']
+export const labelStyleOf = (p) => (LABEL_STYLES.includes(p?.labelStyle) ? p.labelStyle : 'plain')
+
 /** Is (wx, wy) on a connector's label? A click there selects the connector. */
 export function labelHit(points, label, wx, wy) {
     const b = labelBox(points, label)

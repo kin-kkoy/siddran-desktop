@@ -2310,7 +2310,8 @@ async function runTickets() {
         if (tIn) {
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(tIn, 'Sprint goals')
             tIn.dispatchEvent(new Event('input', { bubbles: true }))
-            tIn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(600)
+            tIn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(200)
+            document.activeElement?.blur?.(); await sleep(600)   // Enter moves to the body; leaving the sticky saves
         }
         const t1 = textNodes().find(n => n.text() === 'Sprint goals'), b1 = textNodes().find(n => n.text() === 'Ship the camera rig')
         const titled = { payloadTitle: get(S.id).payload.title, titleDrawn: !!t1, titleBold: t1?.fontStyle(), bodyY: b1 && Math.round(b1.y()), titleH: t1 && Math.round(t1.height()) }
@@ -2374,3 +2375,121 @@ async function runTickets() {
     send('done', true)
 }
 if (spec.startsWith('tickets:') && boardId) runTickets().catch(e => send('error', `${e?.message} @ ${e?.stack}`))
+
+// ── tickets2:<boardId> — the user's second pass (2026-11-23): a new sticky has
+// the caret at once and shows its title field ("Title") in the header strip,
+// centred there; picking a warp target survives clicks on empty board (only
+// Esc cancels) and works inside a widget's content; warps are marked; the
+// bar's menu closes when the selection changes; label looks.
+async function runTickets2() {
+    await waitFor(() => document.querySelector('#root')?.children.length)
+    await sleep(3000)
+    go(`/sandboxes/${boardId}`)
+    const stage = await waitFor(() => window.Konva?.stages?.find(s => s.container()?.isConnected))
+    await sleep(1500)
+    key('Escape')
+    key('0', { ctrlKey: true }); await sleep(600)
+    const raf = window.requestAnimationFrame
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16)
+    const store = await import('../hooks/sandboxItemsStore')
+    const live = () => store.getSnapshot(boardId)
+    const get = (id) => live().find(i => i.id === id)
+    const kc = stage.content.querySelector('canvas')
+    const rect = () => stage.container().getBoundingClientRect()
+    const toClient = (wx, wy) => ({ x: rect().left + stage.x() + wx * stage.scaleX(), y: rect().top + stage.y() + wy * stage.scaleY() })
+    const tap = async (cx, cy, opts = {}, target = kc) => {
+        target.dispatchEvent(ptr('pointerdown', cx, cy, opts)); window.dispatchEvent(ptr('pointerup', cx, cy, opts)); kc.dispatchEvent(ptr('pointerup', cx, cy, opts))
+        await sleep(500)
+    }
+    const press = (wx, wy, opts) => { const p = toClient(wx, wy); return tap(p.x, p.y, opts) }
+    const z = stage.scaleX()
+    const c0 = { x: (rect().width / 2 - stage.x()) / z, y: (rect().height / 2 - stage.y()) / z }
+    try {
+        // (1) A new sticky, made the way the user does: N, then a click.
+        const n0 = live().length
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true })); await sleep(300)
+        await press(c0.x - 300, c0.y - 200)
+        await sleep(400)
+        const S = live().filter(i => i.payload?.kind === 'sticky').sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0))[0]
+        const ae = document.activeElement
+        const title = document.querySelector('input[aria-label="Sticky title"]')
+        const { stickyLayout } = await import('../components/Sandbox/text/stickyLayout')
+        const L = stickyLayout(S.w, S.h, '')
+        const stripTop = toClient(S.x, S.y).y, stripBot = toClient(S.x, S.y + L.strip).y
+        const tr = title?.getBoundingClientRect()
+        await step('new-sticky', { made: live().length - n0, payloadAlign: S.payload.textAlign ?? 'unset',
+            focus: ae?.getAttribute('aria-label'), caretAtStart: ae?.selectionStart, titleShown: !!title, placeholder: title?.placeholder,
+            titleCentreOffStripCentre: tr && Math.round((tr.top + tr.bottom) / 2 - (stripTop + stripBot) / 2), titleInsideStrip: tr && tr.top >= stripTop - 1 && tr.bottom <= stripBot + 1 })
+        // Type a title, then the body (Enter in the title moves to the body).
+        const setVal = (el, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })) }
+        title.focus(); setVal(title, 'Sprint goals')
+        title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(200)
+        const body = document.querySelector('textarea[aria-label="Sticky text"]')
+        const bodyFocusedAfterEnter = document.activeElement === body
+        setVal(body, 'Ship the camera rig'); await sleep(100)
+        body.blur(); await sleep(600)
+        await step('sticky-saved', { bodyFocusedAfterEnter, title: get(S.id).payload.title, text: get(S.id).payload.text, editorGone: !document.querySelector('textarea[aria-label="Sticky text"]') })
+
+        // (2) Warps: a source shape, a Doc widget, a text card.
+        key('Escape'); await sleep(200)
+        const W = store.addItem(boardId, { type: 'shape', x: c0.x - 60, y: c0.y - 250, w: 140, h: 60, rotation: 0, z_index: 7000, payload: { kind: 'roundedRect', fill: '#334', stroke: '#99a', strokeWidth: 2, text: 'Click me' } })
+        document.querySelector('button[title="Media"]')?.click(); await sleep(500)
+        ;[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Doc')?.click(); await sleep(1800)
+        const doc = live().filter(i => i.payload?.kind === 'format').sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0))[0]
+        key('Escape'); await sleep(300)
+        const warpBtn = () => document.querySelector('button[aria-label="Warp to"]')
+        const startPick = async () => {
+            await press(W.x + 70, W.y + 30)
+            warpBtn()?.click(); await sleep(400)
+            ;[...document.querySelectorAll('button[class*="warpRow"]')].find(b => b.textContent.includes('Click it on the board'))?.click(); await sleep(400)
+        }
+        const hinting = () => !!document.querySelector('[class*="warpHint"]')
+        await startPick()
+        // Empty board: a click and a double-click — the pick goes on.
+        const empty = toClient(c0.x + 500, c0.y + 300)
+        await tap(empty.x, empty.y)
+        stage.container().parentElement.dispatchEvent(new MouseEvent('dblclick', { clientX: empty.x, clientY: empty.y, bubbles: true }))
+        await sleep(300)
+        const afterEmpty = hinting()
+        // A press inside the Doc's text picks the Doc.
+        const cm = document.querySelector(`[data-sb-id="${doc.id}"] .cm-content`)
+        const cr = cm?.getBoundingClientRect()
+        if (cr) await tap(cr.left + 20, cr.top + 10, {}, cm)
+        const pickedDoc = get(W.id).payload.warpTo === doc.id
+        const marks = document.querySelectorAll('[data-warp-marks] > g').length
+        await step('warp-pick', { afterEmptyStillPicking: afterEmpty, pickedDoc, hintGone: !hinting(), marks,
+            docFocused: !!document.querySelector(`[data-sb-id="${doc.id}"]`)?.contains(document.activeElement) })
+        // Esc cancels.
+        await startPick()
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(300)
+        const escCancels = !hinting()
+        // The bar's menu: open it, deselect, select again — closed.
+        key('Escape'); await sleep(200)
+        await press(W.x + 70, W.y + 30)
+        warpBtn()?.click(); await sleep(400)
+        const openBefore = !!document.querySelector('button[class*="warpRow"]')
+        await press(c0.x + 500, c0.y + 300); await sleep(300)
+        await press(W.x + 70, W.y + 30); await sleep(300)
+        await step('warp-menu', { escCancels, openBefore, openAfterReselect: !!document.querySelector('button[class*="warpRow"]'),
+            icon: warpBtn()?.querySelector('svg')?.innerHTML.slice(0, 40) })
+
+        // (3) Label looks.
+        key('Escape'); await sleep(200)
+        const A = store.addItem(boardId, { type: 'shape', x: c0.x - 400, y: c0.y + 150, w: 160, h: 60, rotation: 0, z_index: 7001, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text: 'Player' } })
+        const B = store.addItem(boardId, { type: 'shape', x: c0.x + 60, y: c0.y + 150, w: 160, h: 60, rotation: 0, z_index: 7002, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text: 'Character' } })
+        const Lk = store.addItem(boardId, { type: 'connector', x: 0, y: 0, w: 0, h: 0, rotation: 0, z_index: 2000, payload: { from: { itemId: A.id, side: 'e' }, to: { itemId: B.id, side: 'w' }, routing: 'straight', head: 'arrow', stroke: '#e2ddf5', strokeWidth: 2, label: 'Connects for following character' } })
+        await sleep(800)
+        const labelText = () => stage.find('Text').find(n => n.text().replace(/\n/g, ' ') === 'Connects for following character')
+        const pillOf = () => { const t = labelText(); return t?.getParent().getChildren().find(c => c.getClassName() === 'Rect') }
+        const looks = [{ style: get(Lk.id).payload.labelStyle ?? 'unset', rect: !!pillOf(), stroke: pillOf()?.stroke() ?? null }]
+        await press(labelText().x() + 6, labelText().y() + labelText().height() / 2)
+        const lookBtn = () => document.querySelector('button[aria-label="Label look"]')
+        for (let i = 0; i < 3; i++) {
+            lookBtn()?.click(); await sleep(400)
+            looks.push({ style: get(Lk.id).payload.labelStyle ?? 'unset', rect: !!pillOf(), stroke: pillOf()?.stroke() ?? null, title: lookBtn()?.title })
+        }
+        await step('label-looks', { looks })
+    } finally { window.requestAnimationFrame = raf }
+    send('done', true)
+}
+if (spec.startsWith('tickets2:') && boardId) runTickets2().catch(e => send('error', `${e?.message} @ ${e?.stack}`))

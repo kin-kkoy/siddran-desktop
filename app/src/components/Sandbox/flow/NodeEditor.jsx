@@ -434,7 +434,8 @@ function NodeEditor({ graph, onChange, selected, onSelect, byId, colors, focusRe
                     : <polyline key={k} points={pairs(h.pts)} fill="none" stroke={col} strokeWidth={L.strokeWidth} strokeLinejoin="round" strokeLinecap="round" />))}
                 {label && (
                   <g>
-                    <rect x={label.x} y={label.y} width={label.w} height={label.h} rx={Math.min(label.h / 2, 11)} fill="var(--bg-surface)" stroke={col} strokeWidth={1} />
+                    {/* The board's default label look: a plain patch, no outline (connectors/geometry.js labelStyleOf). */}
+                    <rect x={label.x} y={label.y} width={label.w} height={label.h} rx={4} fill="var(--bg-surface)" />
                     {label.lines.map((line, k) => (
                       <text key={k} x={label.x + label.w / 2} y={label.y + label.h / 2 + (k - (label.lines.length - 1) / 2) * label.lineH}
                         textAnchor="middle" dominantBaseline="central" fontSize={LABEL_FONT}

@@ -469,14 +469,15 @@ function SandboxCanvas({
             }
 
             // Picking a warp target: what's under the press — a frame anywhere
-            // inside it, not just its title — or, on empty board, cancel.
+            // inside it, not just its title. Empty board does nothing: only Esc
+            // cancels a pick (the user's call — a stray click must not lose it).
             if (latestRef.current.warpPicking) {
                 let pick = topHitAt(world)
                 if (!pick) {
                     const inside = latestRef.current.items.filter(f => isFrame(f) && world.x >= f.x && world.x <= f.x + f.w && world.y >= f.y && world.y <= f.y + f.h)
                     pick = inside.sort((a, b) => a.w * a.h - b.w * b.h)[0] || null
                 }
-                latestRef.current.onWarpPick?.(pick?.id ?? null)
+                if (pick) latestRef.current.onWarpPick?.(pick.id)
                 return
             }
 

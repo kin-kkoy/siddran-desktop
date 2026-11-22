@@ -9,13 +9,13 @@ import {
     LuAlignLeft, LuAlignCenter, LuAlignRight, LuAlignJustify,
     LuAlignVerticalJustifyStart, LuAlignVerticalJustifyCenter, LuAlignVerticalJustifyEnd,
     LuLock, LuLockOpen, LuGroup, LuUngroup, LuArrowLeftRight, LuImageDown, LuLoaderCircle, LuFrame, LuPaintBucket,
-    LuPencil, LuMaximize2, LuCrop, LuMagnet, LuHeading, LuNavigation,
+    LuPencil, LuMaximize2, LuCrop, LuMagnet, LuHeading, LuOrbit,
 } from 'react-icons/lu'
 import SlideButtons from '../slides/SlideButtons'
 import { DiagramIcon, NextStepIcon } from '../flow/icons'
 import styles from './ContextToolbar.module.css'
 import { getSelectionBounds, getOrientedAnchors } from './itemBounds'
-import { connectorPoints, connectorMidpoint } from '../connectors/geometry'
+import { connectorPoints, connectorMidpoint, labelStyleOf, LABEL_STYLES } from '../connectors/geometry'
 import { HEAD_TYPES, HEAD_LABELS } from '../connectors/heads'
 import { LINE_STYLES, lineStyleOf } from '../connectors/lineStyle'
 import { LINK_PALETTE as PALETTE, ROUTINGS, LINE_GLYPH, HEAD_GLYPH } from '../connectors/controls'
@@ -157,6 +157,11 @@ function ContextToolbar({
     onOpenFormat,       // (id) — a Format widget, full screen
 }) {
     const [openMenu, setOpenMenu] = useState(null)
+    // A menu left open closes when the selection changes (or the bar goes away
+    // and comes back): it belonged to what was selected then.
+    const selKey = (selectedItems || []).map(i => i.id).join(',')
+    const [menuFor, setMenuFor] = useState(selKey)
+    if (menuFor !== selKey) { setMenuFor(selKey); if (openMenu) setOpenMenu(null) }
     // Keep the (centred) bar inside the canvas horizontally: nudge it with a
     // margin after layout. Measures the bar against its container once per
     // render — no observer, so nothing feeds back into itself.
@@ -264,6 +269,24 @@ function ContextToolbar({
                         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }}
                         onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== (cp.label || '')) setPayload({ label: v }) }}
                     />
+                    {/* The label's look: plain patch (default) → outlined pill → just the words. Dimmed with no label. */}
+                    {(() => {
+                        const look = labelStyleOf(cp)
+                        const next = LABEL_STYLES[(LABEL_STYLES.indexOf(look) + 1) % LABEL_STYLES.length]
+                        const say = { plain: 'plain background, no outline', outline: 'background with an outline', clear: 'just the text, no background' }
+                        return (
+                            <button className={look !== 'plain' ? styles.btnActive : styles.btn} disabled={!cp.label}
+                                onClick={() => setPayload({ labelStyle: next === 'plain' ? undefined : next })}
+                                title={cp.label ? `Label look: ${say[look]} — click for ${say[next]}` : 'Label look — give the arrow a label first'}
+                                aria-label="Label look">
+                                <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+                                    {look !== 'clear' && <rect x="1" y="2" width="16" height="10" rx={look === 'outline' ? 5 : 2}
+                                        fill={look === 'outline' ? 'none' : 'currentColor'} fillOpacity={0.25} stroke={look === 'outline' ? 'currentColor' : 'none'} strokeWidth="1.2" />}
+                                    <text x="9" y="10.5" textAnchor="middle" fontSize="9" fill="currentColor" fontFamily="sans-serif">Aa</text>
+                                </svg>
+                            </button>
+                        )
+                    })()}
                     <div className={styles.sep} />
                     <button className={styles.btn} onClick={() => onDelete?.()} title="Delete" aria-label="Delete">✕</button>
                 </div>
@@ -650,7 +673,7 @@ function ContextToolbar({
                 ) : (
                     <button className={styles.btn} disabled aria-label="Warp to"
                         title={locked ? 'Unlock it to set where it warps to' : 'Select one thing to set where Ctrl+clicking it flies to'}>
-                        <LuNavigation size={17} />
+                        <LuOrbit size={17} />
                     </button>
                 ))}
                 {onFrameSelection && boxItems.length >= 2 && frames.length === 0 && (

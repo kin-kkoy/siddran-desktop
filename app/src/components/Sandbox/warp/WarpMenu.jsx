@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { LuNavigation, LuMousePointerClick, LuX } from 'react-icons/lu'
+import { LuOrbit, LuMousePointerClick, LuX } from 'react-icons/lu'
 import { warpTargets, warpLabel } from './warp'
 
 /**
@@ -21,7 +21,7 @@ export default function WarpMenu({ item, items, open, setOpen, styles, onSetWarp
         <span className={styles.menuWrap}>
             <button className={item.payload?.warpTo ? styles.btnActive : styles.btn} onClick={() => setOpen(isOpen ? null : 'warp')}
                 title={title} aria-label="Warp to" aria-expanded={isOpen} aria-pressed={!!item.payload?.warpTo}>
-                <LuNavigation size={17} />
+                <LuOrbit size={17} />
             </button>
             {isOpen && (
                 <div className={styles.menu} role="menu" style={{ width: 260, padding: 6 }}>

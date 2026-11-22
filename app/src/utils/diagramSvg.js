@@ -22,7 +22,7 @@
 // subtly wrong.
 
 import { renderShape, isLineKind } from '../components/Sandbox/shapes/registry'
-import { connectorPoints, labelBox, LABEL_FONT } from '../components/Sandbox/connectors/geometry'
+import { connectorPoints, labelBox, labelStyleOf, LABEL_FONT } from '../components/Sandbox/connectors/geometry'
 import { diagramBounds } from './diagramBlock'
 import { headGeometry, headInset, pathEnds, trimPath, taperedArrowPolygon } from '../components/Sandbox/connectors/heads'
 import { svgDashFor } from '../components/Sandbox/connectors/lineStyle'
@@ -324,9 +324,15 @@ function connectorElement(item, byId) {
   const box = labelBox(pts, p.label)
   if (!box) return line
   // Same pill as the canvas: page-coloured, so the line reads as passing behind the word.
-  const pill = el('rect', { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: Math.min(box.h / 2, 11), stroke: p.stroke, 'stroke-width': 1 })
-  pill.style.fill = 'var(--bg-primary, #09090f)'
-  g.appendChild(pill)
+  // The look the board gives it (labelStyleOf): a plain patch, an outlined pill, or just the words.
+  const look = labelStyleOf(p)
+  if (look !== 'clear') {
+    const pill = el('rect', look === 'outline'
+      ? { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: Math.min(box.h / 2, 11), stroke: p.stroke, 'stroke-width': 1 }
+      : { x: fmt(box.x), y: fmt(box.y), width: box.w, height: box.h, rx: 4 })
+    pill.style.fill = 'var(--bg-primary, #09090f)'
+    g.appendChild(pill)
+  }
   // Wrapped like the canvas (labelBox): one line per row, centred.
   const top = box.y + box.h / 2 - ((box.lines.length - 1) * box.lineH) / 2
   box.lines.forEach((line, k) => {

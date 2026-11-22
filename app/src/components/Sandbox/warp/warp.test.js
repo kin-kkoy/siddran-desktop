@@ -59,7 +59,7 @@ describe('sticky notes', () => {
     const plain = stickyLayout(192, 192), titled = stickyLayout(192, 192, 'Sprint goals')
     expect(plain.hasTitle).toBe(false)
     expect(titled.hasTitle).toBe(true)
-    expect(titled.strip).toBeGreaterThan(plain.strip)
+    expect(titled.strip).toBe(plain.strip)          // the header is always there: a title never moves the body
     expect(titled.body.y).toBe(titled.strip)
     expect(onStickyStrip({ x: 50, y: 5 }, 192, 192)).toBe(true)
     expect(onStickyStrip({ x: 50, y: 120 }, 192, 192, 'Sprint goals')).toBe(false)

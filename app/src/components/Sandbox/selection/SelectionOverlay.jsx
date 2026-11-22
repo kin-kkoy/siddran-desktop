@@ -6,6 +6,7 @@ import {
 } from './itemBounds'
 import { computeSnapTo, unionAABB, snapTargets, snapEdgeHit, inView } from './snapping'
 import { snapScope } from './snapScope'
+import WarpMarks from '../warp/WarpMarks'
 import { itemHitTest } from './hitTest'
 import { facingSide, connectorPoints, connectorMidpoint, SIDES } from '../connectors/geometry'
 import { isFrame, frameTitleRect } from '../frames/frames'
@@ -795,6 +796,9 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
                         fill="rgba(240,184,64,0.08)" stroke="var(--accent-warning)" strokeWidth={1} strokeDasharray="4 3"
                     />
                 )}
+
+                {/* what warps somewhere: a dashed violet ring and a badge (warp/WarpMarks.jsx) */}
+                <WarpMarks items={items || []} screenOf={screenOf} zoom={viewport.zoom} view={{ w: window.innerWidth, h: window.innerHeight }} />
 
                 {/* snap guides — dashed lines through the matched edge/centre */}
                 {/* (inside a scoped frame they run edge to edge of the frame only) */}

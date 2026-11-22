@@ -95,11 +95,12 @@ const CommittedShape = memo(function CommittedShape({ item, hideText = false }) 
     const isSticky = kind === 'sticky'
     const SL = isSticky ? stickyLayout(aw, ah, p.title) : null
     const pad = isSticky ? SL.pad : 8
-    // Titled: the body starts half a padding under the strip, not a whole one.
-    const bodyY = isSticky && SL.hasTitle ? SL.body.y - pad / 2 : 0
+    // The body starts half a padding under the strip, not a whole one.
+    const bodyY = isSticky ? SL.body.y - pad / 2 : 0
     const bodyH = isSticky ? ah - bodyY : ah
     const fontSize = p.fontSize || (isSticky ? fitFontSize(p.text, aw - pad * 2, bodyH - pad * 2, p, 28, 10) : 16)
-    const hideBody = hideText === true || hideText === 'text'
+    // A sticky's editor shows both its title and its body; a shape's, its text.
+    const hideBody = !!hideText
     const textNode = (p.text && !hideBody && !isLineKind(kind)) ? (
         <Text
             x={0} y={bodyY} width={aw} height={bodyH}
@@ -136,11 +137,10 @@ const CommittedShape = memo(function CommittedShape({ item, hideText = false }) 
                     listening={false} perfectDrawEnabled={false}
                 />
                 {/* the strip along the top: its header when it has a title */}
-                <Rect x={0} y={0} width={aw} height={SL.strip} fill="#000" opacity={SL.hasTitle ? 0.08 : 0.05} listening={false} perfectDrawEnabled={false} />
-                {SL.hasTitle && (
-                    <Line points={[0, SL.strip, aw, SL.strip]} stroke="#000" strokeWidth={1} opacity={0.12} listening={false} perfectDrawEnabled={false} />
-                )}
-                {SL.hasTitle && hideText !== 'title' && (
+                <Rect x={0} y={0} width={aw} height={SL.strip} fill="#000" opacity={0.06} listening={false} perfectDrawEnabled={false} />
+                <Line points={[0, SL.strip, aw, SL.strip]} stroke="#000" strokeWidth={1} opacity={0.1} listening={false} perfectDrawEnabled={false} />
+                {/* Being edited: the editor shows the title (and its placeholder) instead. */}
+                {SL.hasTitle && !hideText && (
                     <Text x={pad} y={0} width={Math.max(1, aw - pad * 2)} height={SL.strip}
                         text={p.title} fontFamily={konvaTextProps(p).fontFamily} fontStyle="bold" fontSize={SL.titleSize}
                         fill={p.textColor || contrastText(base)} verticalAlign="middle" wrap="none" ellipsis

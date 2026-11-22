@@ -315,7 +315,7 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
             return
         }
         if (kind === 'sticky') {
-            const created = addCard({ ...partial, z_index: nextZ(), payload: { kind: 'sticky', fill: STICKY_DEFAULT, text: '', textAlign: 'center' } })
+            const created = addCard({ ...partial, z_index: nextZ(), payload: { kind: 'sticky', fill: STICKY_DEFAULT, text: '' } })   // text top-left (textStyle defaultAlign)
             canvas.setTool('pointer')
             canvas.selectOnly(created.id)
             setEditingShapeId(created.id)
@@ -752,22 +752,33 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
         fly(canvas, warpView(warpBox(target), canvas.viewport, vw, vh))
         return true
     }, [items, canvas])
-    // Picking: the next press on something sets it as the target; on empty board, or Esc, cancels.
+    // Picking: the next press on something sets it as the target. Only Esc
+    // cancels — empty board, double-clicks and the like leave the pick running.
     const pickWarp = useCallback((targetId) => {
         const from = warpPickFrom
-        setWarpPickFrom(null)
-        if (!from || !targetId || targetId === from) return
+        if (!from || !targetId) return
         const t = items.find(i => i.id === targetId)
         if (!t || t.type === 'connector') return
+        if (targetId === from) { toast.error('It can’t warp to itself — pick something else'); return }
+        setWarpPickFrom(null)
         setWarp(from, targetId)
         toast.success('Warp set — Ctrl+click it to fly there')
     }, [warpPickFrom, items, setWarp])
     useEffect(() => {
         if (!warpPickFrom) return
         const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setWarpPickFrom(null) } }
+        // A press anywhere on a card or widget — inside its content too (a Doc's
+        // text, a Table's cells) — picks it, before the content can take the press.
+        const onPress = (e) => {
+            const el = e.target?.closest?.('[data-sb-id]')
+            if (!el || el.closest('[data-sb-handle="true"]')) return
+            e.preventDefault(); e.stopPropagation()
+            pickWarp(el.getAttribute('data-sb-id'))
+        }
         window.addEventListener('keydown', onKey, true)
-        return () => window.removeEventListener('keydown', onKey, true)
-    }, [warpPickFrom])
+        window.addEventListener('pointerdown', onPress, true)
+        return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onPress, true) }
+    }, [warpPickFrom, pickWarp])
     // A Ctrl+press on something that warps: a click (no drag) flies; a drag still moves it, unsnapped.
     const armWarpClick = useCallback((e, id) => {
         const x0 = e.clientX, y0 = e.clientY
@@ -1208,7 +1219,7 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
             <div ref={shellRef} className={presenting ? `${styles.canvasShell} ${styles.presenting}` : styles.canvasShell}>
                 {warpPickFrom && (
                     <div className={styles.warpHint} role="status">
-                        Click what this warps to — a frame, shape, sticky or widget · <b>Esc</b> or empty board cancels
+                        Click what this warps to — a frame, shape, sticky or widget · <b>Esc</b> cancels
                     </div>
                 )}
                 {!presenting && (
@@ -1365,13 +1376,12 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
                             // Keyed per box: Tab hands editing straight to the next box,
                             // and a reused editor would carry over the last box's draft
                             // and its "already committed" guard — dropping what you type.
-                            key={`${editItem.id}:${editingTitle ? 'title' : 'text'}`}
+                            key={`${editItem.id}:${editingTitle ? 'title' : 'text'}`}   // the bar's Title button re-opens it on the title
                             item={editItem}
                             field={editingTitle ? 'title' : 'text'}
                             canvas={canvas}
                             onCommit={(id, patch) => { onUpdateShapePayload(id, patch) }}
                             onClose={() => { setEditingShapeId(null); setEditingTitleId(null) }}
-                            onTitleDone={() => setEditingTitleId(null)}
                             onTab={(shift) => { if (shift) flow.createSibling(editItem.id); else flow.createNext(editItem.id, 's') }}
                         />
                     )
