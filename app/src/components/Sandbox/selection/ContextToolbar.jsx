@@ -269,8 +269,7 @@ function ContextToolbar({
                         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }}
                         onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== (cp.label || '')) setPayload({ label: v }) }}
                     />
-                    <div className={styles.sep} />
-                    {/* The label's style: a menu of its four looks (connectors/geometry.js labelStyleOf). Dimmed with no label. */}
+                    {/* The label's style (no divider before it — it belongs with the label field): a menu of its four looks (connectors/geometry.js labelStyleOf). Dimmed with no label. */}
                     {(() => {
                         const look = labelStyleOf(cp)
                         const isOpen = openMenu === 'labelstyle'
