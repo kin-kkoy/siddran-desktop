@@ -18,7 +18,7 @@ describe('shape registry', () => {
     })
 
     it('every kind belongs to a known group', () => {
-        const groups = new Set([...SHAPE_GROUPS.map(g => g.id), 'sticky', 'frame'])
+        const groups = new Set([...SHAPE_GROUPS.map(g => g.id), 'sticky', 'frame', 'custom'])
         for (const k of Object.keys(SHAPES)) expect(groups.has(SHAPES[k].group)).toBe(true)
     })
 
@@ -38,6 +38,7 @@ describe('shape registry', () => {
     it('hides the sticky from the generic shape grid', () => {
         expect(ALL_SHAPES).not.toContain('sticky')
         expect(ALL_SHAPES).not.toContain('frame')
+        expect(ALL_SHAPES).not.toContain('polygon')
         expect(isLineKind('sticky')).toBe(false)
     })
 })

@@ -14,6 +14,7 @@ import { isFormat } from '../formats/formats'
 import { attachedItems, legacyRiders, isContainer } from './attach'
 import { isLineKind } from '../shapes/registry'
 import { lineHandles, dragLineHandle, straightenLine } from './lineHandles'
+import { canEditPoints, polygonWorldPoints, dragPolygonVertex } from '../shapes/polygon'
 
 /**
  * The single transform overlay — one DOM/SVG surface drawn above BOTH the Konva
@@ -62,7 +63,7 @@ const HANDLES = {
 
 const clampScale = (s) => (Math.abs(s) < 0.05 ? (s < 0 ? -0.05 : 0.05) : s)
 
-function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTransaction, endTransaction, onCreateConnector, onQuickAdd, onQuickAddAt, onMoveEnd, onFrameGesture, onWarp }) {
+function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTransaction, endTransaction, onCreateConnector, onQuickAdd, onQuickAddAt, onMoveEnd, onFrameGesture, onWarp, pointsEditId = null }) {
     const rootRef = useRef(null)
     const hintRef = useRef(null)   // the new-arrow hint (placeHint)
     const dragRef = useRef(null)
@@ -111,6 +112,11 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
     const lineItem = (selectedItems.length === 1 && boxItems.length === 1 && boxItems[0].type === 'shape'
         && isLineKind(boxItems[0].payload?.kind) && !locked) ? boxItems[0] : null
     const lineH = lineItem ? lineHandles(lineItem) : null
+    // "Edit points" on (the bar's button): a handle on each corner instead of
+    // the box's resize/rotate handles (shapes/polygon.js).
+    const polyItem = (pointsEditId != null && boxItems.length === 1 && boxItems[0].id === pointsEditId
+        && boxItems[0].type === 'shape' && canEditPoints(boxItems[0].payload?.kind) && !locked) ? boxItems[0] : null
+    const polyPts = polyItem ? polygonWorldPoints(polyItem) : null
 
     // Shape that should show the 4 connection dots: the hovered shape, else a
     // single selected shape.
@@ -245,6 +251,20 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
                 to = { x: o.x + Math.cos(a) * len, y: o.y + Math.sin(a) * len }
             }
             updateItem(d.id, dragLineHandle(d.item, d.which, to))
+            return
+        }
+
+        if (d.mode === 'vertex') {
+            let to = p
+            // Shift: the corner moves straight across, up or along a 45° line from where it was.
+            if (e.shiftKey) {
+                const o = d.from
+                const len = Math.hypot(p.x - o.x, p.y - o.y)
+                const a = Math.round(Math.atan2(p.y - o.y, p.x - o.x) / (Math.PI / 4)) * (Math.PI / 4)
+                to = { x: o.x + Math.cos(a) * len, y: o.y + Math.sin(a) * len }
+            }
+            const patch = dragPolygonVertex(d.item, d.index, to)
+            if (patch) updateItem(d.id, patch)
             return
         }
 
@@ -570,6 +590,10 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
     const onLineHandleDown = (which) => (e) => {
         startGesture(e, { mode: 'line', which, id: lineItem.id, item: lineItem, ends: lineH }, [])
     }
+    // Drag one corner of a shape in Edit points (computed from the item as it was at the press).
+    const onVertexDown = (index) => (e) => {
+        startGesture(e, { mode: 'vertex', index, id: polyItem.id, item: polyItem, from: polyPts[index] }, [])
+    }
     const onLineStraighten = (e) => {
         e.stopPropagation()
         beginTransaction(); updateItem(lineItem.id, straightenLine(lineItem)); endTransaction()
@@ -670,6 +694,25 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
                     )
                 })()}
 
+                {polyPts && (() => {
+                    const s = polyPts.map(screenOf)
+                    return (
+                        <g>
+                            <polygon points={s.map(q => `${q.x},${q.y}`).join(' ')} fill="none"
+                                stroke="var(--accent-warning)" strokeWidth={1} strokeDasharray="4 3" opacity={0.8} />
+                            {s.map((pt, i) => (
+                                <g key={`pv-${i}`} data-sb-handle="true" style={{ pointerEvents: 'auto', cursor: 'grab' }}
+                                    onPointerDown={onVertexDown(i)}>
+                                    <title>Drag to move this corner (Shift: straight or 45°)</title>
+                                    <circle cx={pt.x} cy={pt.y} r={12} fill="transparent" />
+                                    <circle cx={pt.x} cy={pt.y} r={5.5} fill="var(--bg-surface)"
+                                        stroke="var(--accent-warning)" strokeWidth={2} />
+                                </g>
+                            ))}
+                        </g>
+                    )
+                })()}
+
                 {box && !locked && !lineItem && (
                     <>
                         {/* move region — interior of the selection box.
@@ -696,7 +739,7 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
                                 fill="transparent" style={{ pointerEvents: 'auto', cursor: 'move' }} onPointerDown={onMoveDown} />
                         })}
                         {/* rotate stalk + knob */}
-                        {!noRotate && (
+                        {!noRotate && !polyItem && (
                             <>
                                 <line x1={anchorsScreen.n.x} y1={anchorsScreen.n.y} x2={rotateScreen.x} y2={rotateScreen.y}
                                     stroke="var(--accent-warning)" strokeWidth={1} />
@@ -707,7 +750,7 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
                             </>
                         )}
                         {/* resize handles */}
-                        {Object.keys(HANDLES).map(k => {
+                        {!polyItem && Object.keys(HANDLES).map(k => {
                             const s = anchorsScreen[k]
                             return (
                                 <rect key={k}
@@ -724,7 +767,7 @@ function SelectionOverlay({ canvas, selectedItems, items, updateItem, beginTrans
                 {/* connection dots — 4 side anchors of the hovered/selected shape,
                     nudged just outside the edge so they don't clash with the
                     side resize handles. Drag a dot to link to another shape. */}
-                {dotItem && !dropTarget && (() => {
+                {dotItem && !dropTarget && !polyItem && (() => {
                     const b = getItemBounds(dotItem)
                     const a = getOrientedAnchors(b)
                     const c = screenOf(boxCenter(b))

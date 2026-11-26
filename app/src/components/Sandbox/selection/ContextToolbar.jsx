@@ -9,14 +9,14 @@ import {
     LuAlignLeft, LuAlignCenter, LuAlignRight, LuAlignJustify,
     LuAlignVerticalJustifyStart, LuAlignVerticalJustifyCenter, LuAlignVerticalJustifyEnd,
     LuLock, LuLockOpen, LuGroup, LuUngroup, LuArrowLeftRight, LuImageDown, LuLoaderCircle, LuFrame, LuPaintBucket,
-    LuPencil, LuMaximize2, LuCrop, LuMagnet, LuHeading, LuOrbit,
+    LuPencil, LuMaximize2, LuCrop, LuMagnet, LuHeading, LuOrbit, LuPenTool,
 } from 'react-icons/lu'
 import SlideButtons from '../slides/SlideButtons'
 import { DiagramIcon, NextStepIcon } from '../flow/icons'
 import styles from './ContextToolbar.module.css'
 import { getSelectionBounds, getOrientedAnchors } from './itemBounds'
 import { connectorPoints, connectorMidpoint, labelStyleOf, LABEL_STYLES, labelBox, labelPosOf } from '../connectors/geometry'
-import { HEAD_TYPES, HEAD_LABELS } from '../connectors/heads'
+import { HEAD_TYPES, HEAD_LABELS, headScaleOf, stepHeadScale, HEAD_SCALE_MIN, HEAD_SCALE_MAX } from '../connectors/heads'
 import { LINE_STYLES, lineStyleOf } from '../connectors/lineStyle'
 import { LINK_PALETTE as PALETTE, ROUTINGS, LINE_GLYPH, HEAD_GLYPH } from '../connectors/controls'
 import { SHAPES, SHAPE_GROUPS, shapesInGroup, isLineKind } from '../shapes/registry'
@@ -27,6 +27,7 @@ import { convertibleLine } from '../connectors/fromLine'
 import { CustomColor } from '../Toolbar/ColorMenu'
 import WarpMenu from '../warp/WarpMenu'
 import { canWarp } from '../warp/warp'
+import { canEditPoints } from '../shapes/polygon'
 
 /**
  * Floating contextual action bar — sits above the current selection and follows
@@ -71,6 +72,20 @@ const V_ALIGN = [
 ]
 
 
+// Head size stepper (payload.headScale): − 1.25× +. Dimmed when there is no head to size.
+const fmtScale = (s) => `${Number(s.toFixed(2))}×`
+function HeadSizeStepper({ value, disabled, onSet }) {
+    return (
+        <>
+            <button className={styles.stepBtn} disabled={disabled || value <= HEAD_SCALE_MIN}
+                onClick={() => onSet(stepHeadScale(value, -1))} title="Smaller arrow head" aria-label="Smaller arrow head">−</button>
+            <span className={styles.stepValue} title="Arrow head size" style={disabled ? { opacity: 0.45 } : undefined}>{fmtScale(value)}</span>
+            <button className={styles.stepBtn} disabled={disabled || value >= HEAD_SCALE_MAX}
+                onClick={() => onSet(stepHeadScale(value, 1))} title="Bigger arrow head" aria-label="Bigger arrow head">+</button>
+        </>
+    )
+}
+
 const GAP = 64  // px between the selection top and the bar, in screen space
 // The bar is one row tall. Placed above a selection near the top of the view
 // it would be cut off by the canvas edge, so it pins just inside instead.
@@ -85,6 +100,8 @@ function barPosition(x, anchorY) {
     return { left: Math.round(x), top: Math.round(top), '--above': 1 }
 }
 
+// Line shapes that end in a head (their head size can change).
+const HEADED_LINES = new Set(['arrow', 'elbowArrow', 'taperedArrow'])
 const CONVERTIBLE = SHAPE_GROUPS.filter(g => g.id !== 'line').flatMap(g => shapesInGroup(g.id))
 
 /** A colour swatch that opens a small palette under itself. */
@@ -149,6 +166,8 @@ function ContextToolbar({
     onPickWarp,         // (id) — choose that target by clicking it on the board
     onRevertInk,        // (id) — a smart-drawn shape back to the ink it came from
     onLineToConnector,  // (routing) — the selected line/arrow shapes become links with that routing
+    pointsEditId = null, // the shape whose corners are being dragged (shapes/polygon.js)
+    onTogglePoints,     // (id) — Edit points on / off for that shape
     beginTransaction,
     endTransaction,
     editingShapeId,
@@ -252,6 +271,9 @@ function ContextToolbar({
                         title="Tapered arrow" aria-label="Tapered arrow" aria-pressed={cp.body === 'tapered'}>
                         <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true"><path d="M1 5.6 L15 4.4 L15 1 L21 6 L15 11 L15 7.6 L1 6.4 Z" fill="currentColor" /></svg>
                     </button>
+                    <HeadSizeStepper value={headScaleOf(cp)}
+                        disabled={cp.body !== 'tapered' && head === 'none' && headStart === 'none'}
+                        onSet={(v) => setPayload({ headScale: v === 1 ? null : v })} />
                     <button className={lstyle !== 'solid' ? styles.btnActive : styles.btn}
                         // `dash` stays in step so siddran-cli and older builds still see a dashed line.
                         onClick={() => setPayload({ lineStyle: nextStyle, dash: nextStyle !== 'solid' })}
@@ -493,6 +515,16 @@ function ContextToolbar({
                                 </optgroup>
                             ))}
                         </select>
+                        {/* Drag single corners: a rectangle turned into a diamond with
+                            just its top pulled up, and so on (shapes/polygon.js). */}
+                        {onTogglePoints && filledShapes.length === 1 && selectedItems.length === 1 && canEditPoints(sref.kind) && (
+                            <button className={pointsEditId === filledShapes[0].id ? styles.btnActive : styles.btn}
+                                onClick={() => onTogglePoints(filledShapes[0].id)}
+                                title={pointsEditId === filledShapes[0].id ? 'Done editing points' : 'Edit points — drag single corners'}
+                                aria-label="Edit points" aria-pressed={pointsEditId === filledShapes[0].id}>
+                                <LuPenTool size={18} />
+                            </button>
+                        )}
                         <div className={styles.sep} />
                     </>
                 )}
@@ -509,6 +541,10 @@ function ContextToolbar({
                         <button className={shapeStyle !== 'solid' ? styles.btnActive : styles.btn}
                             onClick={() => patchItems(lineShapes, { lineStyle: nextShapeStyle })}
                             title={`Line: ${shapeStyle}`} aria-label="Line style">{LINE_GLYPH[shapeStyle]}</button>
+                        {lineShapes.some(s => HEADED_LINES.has(s.payload?.kind)) && (
+                            <HeadSizeStepper value={headScaleOf(lineShapes.find(s => HEADED_LINES.has(s.payload?.kind)).payload)}
+                                onSet={(v) => patchItems(lineShapes.filter(s => HEADED_LINES.has(s.payload?.kind)), { headScale: v === 1 ? null : v })} />
+                        )}
                         {/* A drawn line/arrow has loose ends. Picking a route makes it a
                             real link (connectors/fromLine.js): attached to the boxes its
                             ends touch, following them, and straight / elbow / curved. */}

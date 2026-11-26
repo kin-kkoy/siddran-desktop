@@ -2637,3 +2637,93 @@ async function runTickets4() {
     send('done', true)
 }
 if (spec.startsWith('tickets4:') && boardId) runTickets4().catch(e => send('error', `${e?.message} @ ${e?.stack}`))
+
+// ── tickets5:<boardId> — Edit points (shapes/polygon.js): a rectangle turned
+// 45° gets a handle per corner instead of its box handles, and dragging the top
+// one moves only that corner (rotation kept); arrow head size (payload.headScale)
+// on a link and on an arrow shape, from the bar's − / + stepper.
+async function runTickets5() {
+    await waitFor(() => document.querySelector('#root')?.children.length)
+    await sleep(3000)
+    go(`/sandboxes/${boardId}`)
+    const stage = await waitFor(() => window.Konva?.stages?.find(s => s.container()?.isConnected))
+    await sleep(1500)
+    key('Escape')
+    key('0', { ctrlKey: true }); await sleep(600)
+    const raf = window.requestAnimationFrame
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16)
+    const store = await import('../hooks/sandboxItemsStore')
+    const { polygonWorldPoints } = await import('../components/Sandbox/shapes/polygon')
+    const live = () => store.getSnapshot(boardId)
+    const get = (id) => live().find(i => i.id === id)
+    const kc = stage.content.querySelector('canvas')
+    const rect = () => stage.container().getBoundingClientRect()
+    const toClient = (wx, wy) => ({ x: rect().left + stage.x() + wx * stage.scaleX(), y: rect().top + stage.y() + wy * stage.scaleY() })
+    const press = async (wx, wy) => {
+        const p = toClient(wx, wy)
+        kc.dispatchEvent(ptr('pointerdown', p.x, p.y)); window.dispatchEvent(ptr('pointerup', p.x, p.y)); kc.dispatchEvent(ptr('pointerup', p.x, p.y))
+        await sleep(500)
+    }
+    const btn = (label) => document.querySelector(`button[aria-label="${label}"]`)
+    const z = stage.scaleX()
+    const c0 = { x: (rect().width / 2 - stage.x()) / z, y: (rect().height / 2 - stage.y()) / z }
+    const vertexHandles = () => [...document.querySelectorAll('g')].filter(g => /move this corner/.test(g.querySelector(':scope > title')?.textContent || ''))
+    try {
+        // 1. A square turned 45° (a diamond); Edit points; pull the top corner up 60.
+        const D = store.addItem(boardId, { type: 'shape', x: c0.x - 300, y: c0.y - 60, w: 120, h: 120, rotation: 45, z_index: 9100, payload: { kind: 'rect', fill: '#222233', stroke: '#e2ddf2', strokeWidth: 2, text: 'Diamond' } })
+        await sleep(600)
+        await press(D.x + 60, D.y + 60)
+        const before = polygonWorldPoints(get(D.id))
+        const hasButton = !!btn('Edit points')
+        const resizeBefore = document.querySelectorAll('rect[style*="resize"]').length
+        btn('Edit points')?.click(); await sleep(500)
+        const hs = vertexHandles()
+        const inWindow = hs.every(g => { const r = g.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight })
+        const resizeDuring = document.querySelectorAll('rect[style*="resize"]').length
+        const ti = before.reduce((bi, q, i, a) => (q.y < a[bi].y ? i : bi), 0)
+        const top = before[ti]
+        const p0 = toClient(top.x, top.y)
+        hs[ti].dispatchEvent(ptr('pointerdown', p0.x, p0.y))
+        for (let i = 1; i <= 10; i++) { window.dispatchEvent(ptr('pointermove', p0.x, p0.y - i * 6 * z)); await sleep(30) }
+        window.dispatchEvent(ptr('pointerup', p0.x, p0.y - 60 * z)); await sleep(500)
+        const after = get(D.id)
+        const pts = polygonWorldPoints(after)
+        const moved = pts.map((q, i) => Math.round(Math.hypot(q.x - before[i].x, q.y - before[i].y)))
+        const drawn = stage.find('Shape').some(n => n.stroke?.() === '#e2ddf2')
+        await step('points', { hasButton, handles: hs.length, inWindow, resizeBefore, resizeDuring, kind: after.payload.kind, rotation: after.rotation, verts: after.payload.verts, moved, topIndex: ti, text: after.payload.text, drawn, pressed: btn('Edit points')?.getAttribute('aria-pressed') })
+        key('Escape'); await sleep(400)
+        const off = { handlesAfterDeselect: vertexHandles().length }
+
+        // 2. A link: head size 1× → 2× with + (four quarter steps).
+        const box = (x, y, text) => store.addItem(boardId, { type: 'shape', x, y, w: 160, h: 60, rotation: 0, z_index: 9000 + live().length, payload: { kind: 'roundedRect', fill: '#222233', stroke: '#e2ddf5', strokeWidth: 2, text } })
+        const A = box(c0.x - 100, c0.y + 200, 'A'), B = box(c0.x + 300, c0.y + 200, 'B')
+        const L = store.addItem(boardId, { type: 'connector', x: 0, y: 0, w: 0, h: 0, rotation: 0, z_index: 2000, payload: { from: { itemId: A.id, side: 'e' }, to: { itemId: B.id, side: 'w' }, routing: 'straight', head: 'arrow', stroke: '#e2ddf3', strokeWidth: 2 } })
+        await sleep(700)
+        const headSpan = (color) => {
+            const n = stage.find('Line').find(l => l.closed() && l.stroke() === color && l.points().length === 6)
+            if (!n) return null
+            const ys = [n.points()[1], n.points()[3], n.points()[5]]
+            return Math.round((Math.max(...ys) - Math.min(...ys)) * 10) / 10
+        }
+        const span1 = headSpan('#e2ddf3')
+        await press(c0.x + 160, c0.y + 230)
+        const stepper = { value: document.querySelector('[title="Arrow head size"]')?.textContent, dimmed: !!btn('Bigger arrow head')?.disabled }
+        for (let i = 0; i < 4; i++) { btn('Bigger arrow head')?.click(); await sleep(250) }
+        const span2 = headSpan('#e2ddf3')
+        const link = { span1, span2, headScale: get(L.id).payload.headScale, shown: document.querySelector('[title="Arrow head size"]')?.textContent, stepper }
+        key('Escape'); await sleep(300)
+
+        // 3. An arrow shape: head size from its own bar.
+        const AR = store.addItem(boardId, { type: 'shape', x: c0.x - 100, y: c0.y + 400, w: 300, h: 1, rotation: 0, z_index: 9200, payload: { kind: 'arrow', stroke: '#e2ddf4', strokeWidth: 2, points: [0, 0, 300, 0], baseW: 300, baseH: 1 } })
+        await sleep(600)
+        await press(c0.x + 50, c0.y + 400.5)
+        const hasStepper = !!btn('Bigger arrow head')
+        btn('Bigger arrow head')?.click(); await sleep(250)
+        btn('Bigger arrow head')?.click(); await sleep(400)
+        const arrowNode = stage.find('Arrow').find(n => n.stroke() === '#e2ddf4')
+        const shape = { hasStepper, headScale: get(AR.id).payload.headScale, pointerLength: arrowNode?.pointerLength() }
+        await step('heads', { off, link, shape })
+    } finally { window.requestAnimationFrame = raf }
+    send('done', true)
+}
+if (spec.startsWith('tickets5:') && boardId) runTickets5().catch(e => send('error', `${e?.message} @ ${e?.stack}`))

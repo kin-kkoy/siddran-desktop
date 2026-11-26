@@ -12,6 +12,8 @@
  *   renderShape  — calls the registry render fn for a given kind
  */
 
+import { POLY_VERTS, localVerts, regular } from './polygon'
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 /** Draw a polygon from a flat [x,y,...] array, optionally rounding corners. */
@@ -40,15 +42,7 @@ function polyPath(ctx, pts, radius) {
 
 /** Regular n-gon inscribed in an ellipse (w × h), rotated so a vertex points up. */
 function regularPolygon(ctx, w, h, n, radius) {
-    const pts = []
-    const cx = w / 2, cy = h / 2
-    const rx = w / 2, ry = h / 2
-    const offset = -Math.PI / 2 // vertex at top
-    for (let i = 0; i < n; i++) {
-        const a = offset + (2 * Math.PI * i) / n
-        pts.push(cx + rx * Math.cos(a), cy + ry * Math.sin(a))
-    }
-    polyPath(ctx, pts, radius)
+    polyPath(ctx, regular(w, h, n), radius)
 }
 
 // ── render functions (ctx, w, h, radius) ─────────────────────────────────────
@@ -56,11 +50,11 @@ function regularPolygon(ctx, w, h, n, radius) {
 // it in beginPath / fillStrokeShape.
 
 function renderTriangle(ctx, w, h, radius) {
-    polyPath(ctx, [w / 2, 0, w, h, 0, h], radius)
+    polyPath(ctx, POLY_VERTS.triangle(w, h), radius)
 }
 
 function renderRhombus(ctx, w, h, radius) {
-    polyPath(ctx, [w / 2, 0, w, h / 2, w / 2, h, 0, h / 2], radius)
+    polyPath(ctx, POLY_VERTS.rhombus(w, h), radius)
 }
 
 function renderPentagon(ctx, w, h, radius) {
@@ -138,8 +132,7 @@ function renderCylinder(ctx, w, h) {
 }
 
 function renderParallelogram(ctx, w, h, radius) {
-    const inset = w * 0.2
-    polyPath(ctx, [inset, 0, w, 0, w - inset, h, 0, h], radius)
+    polyPath(ctx, POLY_VERTS.parallelogram(w, h), radius)
 }
 
 function renderBlockArrow(ctx, w, h, radius) {
@@ -184,13 +177,16 @@ function renderCircle(ctx, w, h) {
 }
 
 function renderTrapezoid(ctx, w, h, radius) {
-    const inset = w * 0.2
-    polyPath(ctx, [inset, 0, w - inset, 0, w, h, 0, h], radius)
+    polyPath(ctx, POLY_VERTS.trapezoid(w, h), radius)
 }
 
 function renderOctagon(ctx, w, h, radius) {
-    const ix = w * 0.29, iy = h * 0.29
-    polyPath(ctx, [ix, 0, w - ix, 0, w, iy, w, h - iy, w - ix, h, ix, h, 0, h - iy, 0, iy], radius)
+    polyPath(ctx, POLY_VERTS.octagon(w, h), radius)
+}
+
+/** A custom shape (shapes/polygon.js): its corners, 0..1 of the box. */
+function renderPolygon(ctx, w, h, radius, p) {
+    polyPath(ctx, localVerts(p || { kind: 'polygon' }, w, h), radius)
 }
 
 function renderDoubleArrow(ctx, w, h, radius) {
@@ -424,6 +420,8 @@ export const SHAPES = {
     banner:         { label: 'Banner',          key: null, group: 'callout', ratio: null, isLine: false, render: renderBanner },
     tag:            { label: 'Tag',             key: null, group: 'callout', ratio: null, isLine: false, render: renderTag },
     // sticky note — a shape so it gets text editing, connectors and undo for free
+    // custom shape — a straight-edged shape after its corners were dragged (shapes/polygon.js)
+    polygon:        { label: 'Custom shape',    key: null, group: 'custom',  ratio: null, isLine: false, render: renderPolygon },
     sticky:         { label: 'Sticky note',     key: 'n',  group: 'sticky',  ratio: 1,    isLine: false, render: renderSticky },
     // frame — drawn by FrameLayer, beneath everything; no outline path of its own
     frame:          { label: 'Frame',           key: 'f',  group: 'frame',   ratio: null, isLine: false, render: null },
@@ -468,10 +466,10 @@ export function isLineKind(kind) {
  * Call the registry render function for a shape kind.
  * Returns false if the kind has no render fn (it uses a Konva fast-path).
  */
-export function renderShape(ctx, kind, w, h, radius) {
+export function renderShape(ctx, kind, w, h, radius, payload) {
     const fn = SHAPES[kind]?.render
     if (!fn) return false
-    fn(ctx, w, h, radius || 0)
+    fn(ctx, w, h, radius || 0, payload)
     return true
 }
 
@@ -484,4 +482,4 @@ export const QUICK_SHAPES = ['rect', 'ellipse', 'line', 'arrow']
 /**
  * All shapes shown in the "More shapes" grid, in display order.
  */
-export const ALL_SHAPES = Object.keys(SHAPES).filter(k => SHAPES[k].group !== 'sticky' && SHAPES[k].group !== 'frame')
+export const ALL_SHAPES = Object.keys(SHAPES).filter(k => SHAPES[k].group !== 'sticky' && SHAPES[k].group !== 'frame' && SHAPES[k].group !== 'custom')

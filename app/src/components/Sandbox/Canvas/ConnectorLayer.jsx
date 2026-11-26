@@ -1,7 +1,7 @@
 import { Layer, Line, Rect, Text, Group, Circle } from 'react-konva'
 import { memo } from 'react'
 import { connectorPoints, labelBox, labelStyleOf, cutPolyline, LABEL_FONT, LABEL_LINE, LABEL_PAD_X, LABEL_FONT_FAMILY } from '../connectors/geometry'
-import { headGeometry, headInset, pathEnds, trimPath, taperedArrowPolygon } from '../connectors/heads'
+import { headGeometry, headInset, pathEnds, trimPath, taperedArrowPolygon, headScaleOf } from '../connectors/heads'
 import { dashFor } from '../connectors/lineStyle'
 
 // Konva paints to <canvas>, which can't resolve CSS variables — use the concrete
@@ -65,13 +65,13 @@ function Label({ box, look, stroke, bg }) {
     )
 }
 
-const CommittedConnector = memo(function CommittedConnector({ pts, stroke, strokeWidth, head, headStart, selected, label, labelStyle = 'plain', labelWidth = null, labelPos = null, lineStyle, dash, bg, tapered }) {
+const CommittedConnector = memo(function CommittedConnector({ pts, stroke, strokeWidth, head, headStart, selected, label, labelStyle = 'plain', labelWidth = null, labelPos = null, lineStyle, dash, bg, tapered, headScale = 1 }) {
     const points = pts.split(',').map(Number)
     const box = labelBox(points, label, labelWidth, labelPos)
     // Tapered body: one filled arrow from the first point to the last (its own
     // head, so the head settings don't apply).
     const taper = tapered && points.length >= 4
-        ? taperedArrowPolygon({ x: points[0], y: points[1] }, { x: points[points.length - 2], y: points[points.length - 1] }, strokeWidth)
+        ? taperedArrowPolygon({ x: points[0], y: points[1] }, { x: points[points.length - 2], y: points[points.length - 1] }, strokeWidth, headScale)
         : null
     if (taper) {
         return (
@@ -83,9 +83,9 @@ const CommittedConnector = memo(function CommittedConnector({ pts, stroke, strok
         )
     }
     const ends = pathEnds(points)
-    const gEnd = ends && headGeometry(head, ends.end.tip, ends.end.prev, strokeWidth)
-    const gStart = ends && headGeometry(headStart, ends.start.tip, ends.start.prev, strokeWidth)
-    const body = trimPath(points, gStart ? headInset(headStart, strokeWidth) : 0, gEnd ? headInset(head, strokeWidth) : 0)
+    const gEnd = ends && headGeometry(head, ends.end.tip, ends.end.prev, strokeWidth, headScale)
+    const gStart = ends && headGeometry(headStart, ends.start.tip, ends.start.prev, strokeWidth, headScale)
+    const body = trimPath(points, gStart ? headInset(headStart, strokeWidth, headScale) : 0, gEnd ? headInset(head, strokeWidth, headScale) : 0)
     const dashArr = dashFor({ lineStyle, dash, strokeWidth })
     // A 'cut' label: the line stops around the words (whatever the label's look).
     const pieces = box?.pos === 'cut' ? cutPolyline(body, box, 4) : [body]
@@ -141,6 +141,7 @@ const ConnectorLayer = memo(function ConnectorLayer({ connectorItems, byId, sele
                         labelPos={p.labelPos || null}
                         lineStyle={p.lineStyle}
                         tapered={p.body === 'tapered'}
+                        headScale={headScaleOf(p)}
                         dash={!!p.dash}
                         bg={bg}
                     />

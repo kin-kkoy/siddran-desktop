@@ -102,7 +102,7 @@ function Item({ it, byId }) {
     }
     const sticky = kind === 'sticky'
     const fill = sticky ? (fillOf(p.fill) === 'none' ? STICKY_DEFAULT : p.fill) : fillOf(p.fill)
-    const d = sticky ? `M0 0H${w}V${h}H0Z` : shapeOutline(kind, w, h, p.radius || (kind === 'roundedRect' ? 12 : 0))
+    const d = sticky ? `M0 0H${w}V${h}H0Z` : shapeOutline(kind, w, h, p.radius || (kind === 'roundedRect' ? 12 : 0), p)
     const textColor = p.textColor || (sticky ? contrastText(fill) : '#ffffff')
     return (
         <g transform={boxTransform(it)}>

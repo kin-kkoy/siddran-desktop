@@ -5,7 +5,7 @@ import { useKonvaImage } from '../../../hooks/useKonvaImage'
 import { resolveImageUrl } from '../../../utils/imageUpload'
 import { renderShape, isLineKind } from '../shapes/registry'
 import { dashFor } from '../connectors/lineStyle'
-import { taperedArrowPolygon } from '../connectors/heads'
+import { taperedArrowPolygon, headScaleOf } from '../connectors/heads'
 import { konvaTextProps, fitFontSize, contrastText, STICKY_DEFAULT } from '../text/textStyle'
 import { stickyLayout } from '../text/stickyLayout'
 
@@ -178,7 +178,7 @@ const CommittedShape = memo(function CommittedShape({ item, hideText = false }) 
         const pts = p.points || [0, 0, baseW, baseH]
         const sx = w / baseW, sy = h / baseH
         // Scale the endpoints, not the polygon, so the arrow keeps its thickness.
-        const poly = taperedArrowPolygon({ x: pts[0] * sx, y: pts[1] * sy }, { x: pts[2] * sx, y: pts[3] * sy }, p.strokeWidth || 2)
+        const poly = taperedArrowPolygon({ x: pts[0] * sx, y: pts[1] * sy }, { x: pts[2] * sx, y: pts[3] * sy }, p.strokeWidth || 2, headScaleOf(p))
         if (!poly) return null
         return (
             <Group x={x} y={y} offsetX={aw / 2} offsetY={ah / 2} rotation={rotation}>
@@ -208,8 +208,8 @@ const CommittedShape = memo(function CommittedShape({ item, hideText = false }) 
                 tension={p.curved && p.points?.length >= 6 ? 0.5 : 0}
                 stroke={p.stroke} strokeWidth={p.strokeWidth} dash={dashFor(p)}
                 fill={isArrow ? p.stroke : undefined}
-                pointerLength={isArrow ? 10 : undefined}
-                pointerWidth={isArrow ? 10 : undefined}
+                pointerLength={isArrow ? 10 * headScaleOf(p) : undefined}
+                pointerWidth={isArrow ? 10 * headScaleOf(p) : undefined}
                 lineCap="round" lineJoin="round"
                 listening={false} perfectDrawEnabled={false}
             />
@@ -239,7 +239,7 @@ const CommittedShape = memo(function CommittedShape({ item, hideText = false }) 
                 x={0} y={0}
                 sceneFunc={(ctx, shape) => {
                     ctx.beginPath()
-                    renderShape(ctx, kind, aw, ah, p.radius || 0)
+                    renderShape(ctx, kind, aw, ah, p.radius || 0, p)
                     ctx.fillStrokeShape(shape)
                 }}
                 fill={p.fill && p.fill !== 'transparent' ? p.fill : undefined}

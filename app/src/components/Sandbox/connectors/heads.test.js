@@ -94,3 +94,36 @@ describe('connector bend', () => {
     expect(routeConnector(a, b, 'straight', { bend: { dx: 'x' } })).toEqual([0, 0, 200, 100])
   })
 })
+
+describe('head size (payload.headScale)', () => {
+    it('defaults to 1 and clamps', async () => {
+        const { headScaleOf } = await import('./heads')
+        expect(headScaleOf({})).toBe(1)
+        expect(headScaleOf({ headScale: null })).toBe(1)
+        expect(headScaleOf({ headScale: 'x' })).toBe(1)
+        expect(headScaleOf({ headScale: 2 })).toBe(2)
+        expect(headScaleOf({ headScale: 99 })).toBe(4)
+        expect(headScaleOf({ headScale: 0.1 })).toBe(0.5)
+    })
+    it('steps in quarters within range', async () => {
+        const { stepHeadScale } = await import('./heads')
+        expect(stepHeadScale(1, 1)).toBe(1.25)
+        expect(stepHeadScale(1, -1)).toBe(0.75)
+        expect(stepHeadScale(0.5, -1)).toBe(0.5)
+        expect(stepHeadScale(4, 1)).toBe(4)
+    })
+    it('scales the head and the gap the line leaves for it', async () => {
+        const { headGeometry, headInset } = await import('./heads')
+        const g1 = headGeometry('arrow', { x: 0, y: 100 }, { x: 0, y: 0 }, 2)
+        const g2 = headGeometry('arrow', { x: 0, y: 100 }, { x: 0, y: 0 }, 2, 2)
+        expect(100 - g2.pts[3]).toBeCloseTo(2 * (100 - g1.pts[3]))
+        expect(headInset('arrow', 2, 2)).toBeCloseTo(2 * headInset('arrow', 2))
+    })
+    it('a bigger tapered head keeps the shaft', async () => {
+        const { taperedArrowPolygon } = await import('./heads')
+        const a = taperedArrowPolygon({ x: 0, y: 0 }, { x: 200, y: 0 }, 2)
+        const b = taperedArrowPolygon({ x: 0, y: 0 }, { x: 200, y: 0 }, 2, 2)
+        expect(Math.abs(b[5])).toBeCloseTo(2 * Math.abs(a[5]))   // head half-width
+        expect(b[1]).toBeCloseTo(a[1])                            // tail
+    })
+})

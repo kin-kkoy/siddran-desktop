@@ -54,10 +54,10 @@ function recorder() {
 }
 
 /** The outline of a `kind` box of w×h, as an SVG path `d` in box-local coordinates. */
-export function shapeOutline(kind, w, h, radius = 0) {
+export function shapeOutline(kind, w, h, radius = 0, payload) {
   const { ctx, d } = recorder()
   if (kind === 'ellipse') ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
-  else if (!renderShape(ctx, kind, w, h, radius)) {
+  else if (!renderShape(ctx, kind, w, h, radius, payload)) {
     // rect / roundedRect: Konva draws these natively, without a render fn.
     const r = Math.max(0, Math.min(radius, w / 2, h / 2))
     ctx.moveTo(r, 0); ctx.lineTo(w - r, 0); ctx.arcTo(w, 0, w, r, r); ctx.lineTo(w, h - r); ctx.arcTo(w, h, w - r, h, r)

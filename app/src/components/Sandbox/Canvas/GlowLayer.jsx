@@ -53,7 +53,7 @@ function traceBox(c, it) {
     const p = it.payload || {}
     if (it.type !== 'shape') { roundRect(c, w, h, CARD_RADIUS); return }
     if (p.kind === 'ellipse') { c.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); return }
-    if (p.kind === 'rect' || p.kind === 'roundedRect' || !renderShape(c, p.kind, w, h, p.radius || 0)) {
+    if (p.kind === 'rect' || p.kind === 'roundedRect' || !renderShape(c, p.kind, w, h, p.radius || 0, p)) {
         roundRect(c, w, h, p.radius || (p.kind === 'roundedRect' ? 12 : 0))
     }
 }

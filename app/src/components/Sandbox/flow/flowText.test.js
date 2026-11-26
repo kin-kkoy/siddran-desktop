@@ -104,7 +104,8 @@ describe('the board vocabulary siddran-cli knows', () => {
     ]
     const LINE_KINDS = ['line', 'arrow', 'elbowArrow', 'divider', 'taperedArrow']
     const all = Object.keys(SHAPES)
-    expect(all.filter((k) => k !== 'frame' && !isLineKind(k))).toEqual(BOX_KINDS)
+    // 'polygon' (a custom shape) is only ever made by dragging corners, never created by name.
+    expect(all.filter((k) => k !== 'frame' && k !== 'polygon' && !isLineKind(k))).toEqual(BOX_KINDS)
     expect(all.filter(isLineKind)).toEqual(LINE_KINDS)
     expect(HEAD_TYPES).toEqual(['none', 'arrow', 'open', 'triangle', 'circle', 'diamond', 'bar'])
     expect(LINE_STYLES).toEqual(['solid', 'dashed', 'dotted'])

@@ -76,7 +76,7 @@ function Preview({ template }) {
           if (p.kind === 'line') return <line key={it.id} x1={it.x} y1={it.y} x2={it.x + it.w} y2={it.y + it.h} stroke="#cfcbe6" strokeWidth={3} strokeDasharray="10 8" opacity={0.6} />
           const path = p.kind === 'ellipse'
             ? null
-            : (p.kind === 'rect' || p.kind === 'roundedRect') ? null : shapePath(p.kind, it.w, it.h, p.radius)
+            : (p.kind === 'rect' || p.kind === 'roundedRect') ? null : shapePath(p.kind, it.w, it.h, p.radius, p)
           return (
             <g key={it.id} transform={`translate(${it.x} ${it.y})`}>
               {p.kind === 'ellipse'

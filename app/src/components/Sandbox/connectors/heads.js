@@ -14,11 +14,29 @@ export const HEAD_LABELS = {
     circle: 'Dot', diamond: 'Diamond', bar: 'Bar',
 }
 
-export const headSize = (strokeWidth = 2) => 8 + strokeWidth * 2
+/**
+ * How big the heads are drawn relative to their default (payload.headScale,
+ * optional; absent = 1). Applies to both ends of a link, to an arrow shape's
+ * head, and to a tapered arrow's head.
+ */
+export const HEAD_SCALE_MIN = 0.5
+export const HEAD_SCALE_MAX = 4
+export const HEAD_SCALE_STEP = 0.25
+export const headScaleOf = (p) => {
+    const v = Number(p?.headScale)
+    return Number.isFinite(v) && v > 0 ? Math.min(HEAD_SCALE_MAX, Math.max(HEAD_SCALE_MIN, v)) : 1
+}
+/** The next head size up (dir 1) or down (dir -1), on the 0.25 steps. */
+export const stepHeadScale = (cur, dir) => {
+    const v = Math.round((cur + dir * HEAD_SCALE_STEP) / HEAD_SCALE_STEP) * HEAD_SCALE_STEP
+    return Math.min(HEAD_SCALE_MAX, Math.max(HEAD_SCALE_MIN, v))
+}
+
+export const headSize = (strokeWidth = 2, scale = 1) => (8 + strokeWidth * 2) * scale
 
 /** How far the line itself should stop short of the tip, so it never pokes through. */
-export function headInset(type, strokeWidth = 2) {
-    const L = headSize(strokeWidth)
+export function headInset(type, strokeWidth = 2, scale = 1) {
+    const L = headSize(strokeWidth, scale)
     if (type === 'arrow' || type === 'triangle') return L * 0.9
     if (type === 'diamond') return L * 1.6
     if (type === 'circle') return L * 0.35
@@ -31,13 +49,13 @@ export function headInset(type, strokeWidth = 2) {
  *   { shape: 'poly', pts: [x,y,...], closed, filled }
  *   { shape: 'circle', cx, cy, r, filled }
  */
-export function headGeometry(type, tip, prev, strokeWidth = 2) {
+export function headGeometry(type, tip, prev, strokeWidth = 2, scale = 1) {
     if (!type || type === 'none' || !HEAD_TYPES.includes(type)) return null
     const dx = tip.x - prev.x, dy = tip.y - prev.y
     const len = Math.hypot(dx, dy) || 1
     const ux = dx / len, uy = dy / len        // along the line, toward the tip
     const nx = -uy, ny = ux                   // normal
-    const L = headSize(strokeWidth)
+    const L = headSize(strokeWidth, scale)
     const W = L * 0.55
     const at = (along, across) => [tip.x - ux * along + nx * across, tip.y - uy * along + ny * across]
     switch (type) {
@@ -85,14 +103,15 @@ export function trimPath(points, a, b) {
  * the stroke width it is drawn at — the arrow scales with it. Drawn with a
  * same-colour round-joined stroke of ~1.5 px so the corners come out soft.
  */
-export function taperedArrowPolygon(a, b, weight = 2) {
+export function taperedArrowPolygon(a, b, weight = 2, scale = 1) {
     const dx = b.x - a.x, dy = b.y - a.y
     const L = Math.hypot(dx, dy)
     if (L < 1) return null
     const ux = dx / L, uy = dy / L, nx = -uy, ny = ux
-    const W = Math.max(9, weight * 4.5)          // head half-width
+    const W0 = Math.max(9, weight * 4.5)
+    const W = W0 * scale                          // head half-width (headScale grows the head only)
     const headLen = Math.min(L * 0.4, W * 1.5)
-    const shaft = W * 0.42                        // shaft half-width where it meets the head
+    const shaft = Math.min(W0 * 0.42, W * 0.9)    // shaft half-width where it meets the head
     const tail = Math.max(1, weight * 0.45)       // tail half-width
     const bx = b.x - ux * headLen, by = b.y - uy * headLen
     const P = (x, y, k) => [x + nx * k, y + ny * k]

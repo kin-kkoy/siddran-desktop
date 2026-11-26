@@ -213,6 +213,11 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
     }, [items, onWidget])
     const cardItems = useMemo(() => sortByZ(items.filter(i => CARD_TYPES.has(i.type) || isFormat(i))), [items])
     const selectedItems = useMemo(() => items.filter(i => canvas.selectedIds.has(i.id)), [items, canvas.selectedIds])
+    // "Edit points" (shapes/polygon.js): the one selected shape whose corners
+    // show drag handles. Ends when that shape stops being the only selection.
+    const [pointsEditId, setPointsEditId] = useState(null)
+    const pointsEditing = pointsEditId != null && selectedItems.length === 1 && selectedItems[0].id === pointsEditId ? pointsEditId : null
+    useEffect(() => { if (pointsEditId != null && !pointsEditing) setPointsEditId(null) }, [pointsEditId, pointsEditing])
 
     // ---- commits ----
     const onStrokeCommit = useCallback((partial) => {
@@ -1299,6 +1304,7 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
                         <SelectionOverlay
                             canvas={canvas}
                             onWarp={warpFrom}
+                            pointsEditId={pointsEditing}
                             selectedItems={selectedItems}
                             items={items}
                             updateItem={act.updateItem}
@@ -1335,6 +1341,8 @@ function SandBoxPage({ notes, tasks = [], toggleTaskCompletion, mode = 'full', s
                             onPickWarp={(id) => { setWarpPickFrom(id); canvas.clearSelection() }}
                             onRevertInk={revertToInk}
                             onLineToConnector={lineToConnector}
+                            pointsEditId={pointsEditing}
+                            onTogglePoints={(id) => setPointsEditId(cur => (cur === id ? null : id))}
                             beginTransaction={beginTransaction}
                             endTransaction={endTransaction}
                             editingShapeId={editingShapeId}

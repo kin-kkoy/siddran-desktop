@@ -24,7 +24,7 @@
 import { renderShape, isLineKind } from '../components/Sandbox/shapes/registry'
 import { connectorPoints, labelBox, labelStyleOf, cutPolyline, LABEL_FONT, LABEL_PAD_X } from '../components/Sandbox/connectors/geometry'
 import { diagramBounds } from './diagramBlock'
-import { headGeometry, headInset, pathEnds, trimPath, taperedArrowPolygon } from '../components/Sandbox/connectors/heads'
+import { headGeometry, headInset, pathEnds, trimPath, taperedArrowPolygon, headScaleOf } from '../components/Sandbox/connectors/heads'
 import { svgDashFor } from '../components/Sandbox/connectors/lineStyle'
 import { fontCss, contrastText, STICKY_DEFAULT } from '../components/Sandbox/text/textStyle'
 
@@ -172,9 +172,9 @@ class PathRecorder {
  * SVG path data for a shape kind normalised to a w×h box at the origin, or null
  * when the kind is drawn by an SVG primitive instead (see shapeElement).
  */
-export function shapePath(kind, w, h, radius = 0) {
+export function shapePath(kind, w, h, radius = 0, payload) {
   const rec = new PathRecorder()
-  if (!renderShape(rec, kind, w, h, radius)) return null
+  if (!renderShape(rec, kind, w, h, radius, payload)) return null
   return rec.toPath()
 }
 
@@ -216,7 +216,7 @@ function shapeElement(item) {
   if (p.kind === 'taperedArrow') {
     const pts = p.points || [0, 0, w, h]
     const sx = w / (p.baseW || w || 1), sy = h / (p.baseH || h || 1)
-    const poly = taperedArrowPolygon({ x: pts[0] * sx, y: pts[1] * sy }, { x: pts[2] * sx, y: pts[3] * sy }, p.strokeWidth || 2)
+    const poly = taperedArrowPolygon({ x: pts[0] * sx, y: pts[1] * sy }, { x: pts[2] * sx, y: pts[3] * sy }, p.strokeWidth || 2, headScaleOf(p))
     if (!poly) return null
     return el('polygon', { points: polyPoints(poly), fill: p.stroke, stroke: p.stroke, 'stroke-width': 1.5, 'stroke-linejoin': 'round' })
   }
@@ -225,7 +225,7 @@ function shapeElement(item) {
     // box — the same thing the Konva fast-path draws.
     return el('line', { ...common, x1: 0, y1: 0, x2: w, y2: h, fill: 'none' })
   }
-  const d = shapePath(p.kind, w, h, p.radius)
+  const d = shapePath(p.kind, w, h, p.radius, p)
   if (!d) return null
   return el('path', { ...common, d })
 }
@@ -297,16 +297,17 @@ function connectorElement(item, byId) {
   const p = item.payload
   const stroke = p.stroke || '#e2ddf5'
   const sw = p.strokeWidth || 2
+  const hs = headScaleOf(p)
   if (p.body === 'tapered') {
-    const poly = taperedArrowPolygon({ x: pts[0], y: pts[1] }, { x: pts[pts.length - 2], y: pts[pts.length - 1] }, sw)
+    const poly = taperedArrowPolygon({ x: pts[0], y: pts[1] }, { x: pts[pts.length - 2], y: pts[pts.length - 1] }, sw, hs)
     if (poly) return el('polygon', { points: polyPoints(poly), fill: stroke, stroke, 'stroke-width': 1.5, 'stroke-linejoin': 'round' })
   }
   const head = p.head || 'arrow'
   const headStart = p.headStart || 'none'
   const ends = pathEnds(pts)
-  const gEnd = ends && headGeometry(head, ends.end.tip, ends.end.prev, sw)
-  const gStart = ends && headGeometry(headStart, ends.start.tip, ends.start.prev, sw)
-  const body = trimPath(pts, gStart ? headInset(headStart, sw) : 0, gEnd ? headInset(head, sw) : 0)
+  const gEnd = ends && headGeometry(head, ends.end.tip, ends.end.prev, sw, hs)
+  const gStart = ends && headGeometry(headStart, ends.start.tip, ends.start.prev, sw, hs)
+  const body = trimPath(pts, gStart ? headInset(headStart, sw, hs) : 0, gEnd ? headInset(head, sw, hs) : 0)
   const box = labelBox(pts, p.label, p.labelWidth || null, p.labelPos || null)
   // A 'cut' label: the line stops around the words, as on the board.
   const pieces = box?.pos === 'cut' ? cutPolyline(body, box, 4) : [body]
