@@ -62,8 +62,11 @@ function TextBoxCard({ item, onUpdate, onRemove, onAutoSize, editRequest, zoom, 
         const key = JSON.stringify([p.text, p.fontSize, p.fontFamily, p.lineHeight, p.bold, p.italic, item.w])
         if (k > 1 && key === measured.current) return
         measured.current = key
-        const want = Math.ceil(c.offsetHeight * k + 14)   // + .box vertical padding & border (world px)
-        if (Math.abs(want - (item.h || 0)) > 2) onAutoSize(item.id, Math.max(28, want))
+        // Clamp BEFORE comparing: small text (font 8) wants less than the 28 px
+        // floor, and comparing the raw value rewrote 28 over 28 on every render —
+        // an endless update loop that blanked the whole app.
+        const want = Math.max(28, Math.ceil(c.offsetHeight * k + 14))   // + .box vertical padding & border (world px)
+        if (Math.abs(want - (item.h || 0)) > 2) onAutoSize(item.id, want)
     })
 
     return (
