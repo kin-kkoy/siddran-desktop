@@ -8,6 +8,12 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
+  build: {
+    // Keep function names in the packaged build, so the crash screen
+    // (components/CrashGuard) can name the component that crashed instead of
+    // a minified two-letter one.
+    rolldownOptions: { output: { keepNames: true } },
+  },
   server: {
     port: 5173,
     strictPort: true,

@@ -1,0 +1,129 @@
+/* The crash screen — in the style of the 404 page (pages/NotFoundPage.jsx). */
+.inline,
+.full {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 32px 24px;
+    text-align: center;
+    color: var(--text-muted);
+    background: var(--bg-primary);
+    box-sizing: border-box;
+}
+
+.inline {
+    min-height: max(100%, 70vh);
+    height: 100%;
+    width: 100%;
+}
+
+.full {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    overflow: auto;
+}
+
+.star {
+    font-size: 2.2rem;
+    color: var(--accent-danger, #ff7a6b);
+}
+
+.code {
+    font-family: var(--font-display);
+    font-size: 64px;
+    margin: 0;
+    line-height: 1;
+    color: var(--text-muted);
+}
+
+.lead {
+    margin: 0;
+    max-width: 560px;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--text-secondary, var(--text-muted));
+}
+
+.lead strong { color: var(--text-primary); font-weight: 600; }
+
+.where {
+    margin: 0;
+    font-size: 0.8rem;
+}
+
+.where code,
+.message code {
+    font-family: var(--font-mono);
+    color: var(--accent-warning);
+}
+
+.chain { opacity: 0.75; }
+
+.message {
+    margin: 0;
+    max-width: 640px;
+    font-size: 0.75rem;
+    word-break: break-word;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.btn {
+    padding: 0.5rem 1.2rem;
+    background: var(--accent-warning-alpha);
+    color: var(--accent-warning);
+    border: 1px solid rgba(240, 184, 64, 0.22);
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.btn:hover {
+    background: rgba(240, 184, 64, 0.14);
+    border-color: rgba(240, 184, 64, 0.45);
+}
+
+.note {
+    margin: 0;
+    font-size: 0.72rem;
+    max-width: 520px;
+}
+
+.details {
+    margin-top: 6px;
+    max-width: min(820px, 100%);
+    font-size: 0.7rem;
+    text-align: left;
+}
+
+.details summary {
+    cursor: pointer;
+    text-align: center;
+    letter-spacing: 0.08em;
+}
+
+.details pre {
+    max-height: 260px;
+    overflow: auto;
+    padding: 10px 12px;
+    margin: 8px 0 0;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+    border-radius: 4px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: var(--font-mono);
+    color: var(--text-secondary, var(--text-muted));
+}

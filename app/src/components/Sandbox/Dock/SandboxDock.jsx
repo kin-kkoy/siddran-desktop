@@ -3,6 +3,7 @@ import styles from './SandboxDock.module.css'
 import { useSandboxes } from '../../../hooks/useSandboxes'
 import { useSandbox } from '../../../hooks/useSandbox'
 import { useSandboxView, SANDBOX_VIEW_MODES } from '../../../contexts/SandboxViewContext'
+import { CrashGuard } from '../../CrashGuard/CrashGuard'
 
 // Lazy-load SandBoxPage only when the dock expands to half mode. Until then
 // the dock renders a static text-only preview — keeps Konva out of the
@@ -34,9 +35,12 @@ function SandboxDock({ notes, tasks, toggleTaskCompletion }) {
     if (view.isHalf) {
         return (
             <div className={styles.half}>
-                <Suspense fallback={<div style={{padding: 18, color: 'var(--text-muted)', fontSize: 12}}>Opening sandbox…</div>}>
-                    <SandBoxPage notes={notes} tasks={tasks} toggleTaskCompletion={toggleTaskCompletion} mode="half" sandboxIdOverride={activeId} />
-                </Suspense>
+                {/* A board that crashes takes down only this half, not the note beside it. */}
+                <CrashGuard area="Sandbox board" where="side pane" resetKey={activeId}>
+                    <Suspense fallback={<div style={{padding: 18, color: 'var(--text-muted)', fontSize: 12}}>Opening sandbox…</div>}>
+                        <SandBoxPage notes={notes} tasks={tasks} toggleTaskCompletion={toggleTaskCompletion} mode="half" sandboxIdOverride={activeId} />
+                    </Suspense>
+                </CrashGuard>
             </div>
         )
     }

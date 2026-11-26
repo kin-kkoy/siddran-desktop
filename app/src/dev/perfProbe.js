@@ -2727,3 +2727,40 @@ async function runTickets5() {
     send('done', true)
 }
 if (spec.startsWith('tickets5:') && boardId) runTickets5().catch(e => send('error', `${e?.message} @ ${e?.stack}`))
+
+// ── crash:<boardId> — the crash guard (components/CrashGuard). Run against a
+// board that crashes: the page shows the crash screen (not a black window),
+// names the part, the board and the component, the sidebar still works,
+// Report bug answers, Back to Notes recovers, and the board crashes again
+// (guarded) when reopened.
+async function runCrash() {
+    await waitFor(() => document.querySelector('#root')?.children.length)
+    await sleep(3000)
+    go(`/sandboxes/${boardId}`)
+    const screen = await waitFor(() => document.querySelector('[data-crash-screen]'), 15000)
+    const read = () => {
+        const s = document.querySelector('[data-crash-screen]')
+        if (!s) return null
+        const r = s.getBoundingClientRect()
+        return { lead: s.querySelector('p')?.textContent, where: s.querySelectorAll('p')[1]?.textContent, full: s.className.includes('full'),
+            box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], buttons: [...s.querySelectorAll('button')].map(b => b.textContent) }
+    }
+    const first = read()
+    const nav = document.querySelectorAll('nav a, aside a, [class*="sidebar"] a, [class*="Sidebar"] a').length
+    let reported = null
+    if (screen) {
+        [...screen.querySelectorAll('button')].find(b => /Report bug/.test(b.textContent))?.click()
+        await sleep(800)
+        reported = screen.querySelector('[class*="note"]')?.textContent || null
+    }
+    const report = screen?.querySelector('pre')?.textContent?.split('\n').slice(0, 6) || null
+    ;[...(screen?.querySelectorAll('button') || [])].find(b => /Back to Notes/.test(b.textContent))?.click()
+    await sleep(1500)
+    const back = { path: location.pathname, crashScreen: !!document.querySelector('[data-crash-screen]'), rootLen: document.getElementById('root').innerHTML.length }
+    go(`/sandboxes/${boardId}`)
+    await waitFor(() => document.querySelector('[data-crash-screen]'), 15000)
+    const again = read()
+    await step('crash', { first, nav, reported, report, back, again })
+    send('done', true)
+}
+if (spec.startsWith('crash:') && boardId) runCrash().catch(e => send('error', `${e?.message} @ ${e?.stack}`))

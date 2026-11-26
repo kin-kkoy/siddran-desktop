@@ -18,6 +18,7 @@ import TasksHub from "./pages/Tasks/TasksHub.jsx"
 const SandBoxes   = lazy(() => import("./pages/Sandbox/SandBoxes.jsx"))
 const SandBoxPage = lazy(() => import("./pages/Sandbox/SandBoxPage.jsx"))
 import Calendar from "./pages/Calendar/Calendar.jsx"
+import { RouteCrashGuard } from './components/CrashGuard/CrashGuard'
 import NotFoundPage from "./pages/NotFoundPage.jsx"
 // Dev-only routes (/dev/*). The `import.meta.env.DEV` guard is folded to `false`
 // in a production build, so Rollup drops this import and the whole of src/dev/
@@ -1064,7 +1065,10 @@ function App() {
               minWidth: 0,
             }}>
 
-            {/* A Bag is always open here (else the BagPicker rendered instead). */}
+            {/* A Bag is always open here (else the BagPicker rendered instead).
+                A page that crashes shows a crash screen here, not a black window
+                (components/CrashGuard). */}
+            <RouteCrashGuard>
             <Routes>
                   <Route path="/" element={notesHubElement} />
                   <Route path="/notes" element={notesHubElement} />
@@ -1104,6 +1108,7 @@ function App() {
                   {DevRoutes && <Route path="/dev/*" element={<DevRoutes />} />}
                   <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            </RouteCrashGuard>
             </div>
 
             {/* Calendar half-split pane (peek pinned) — draggable divider to resize. */}
